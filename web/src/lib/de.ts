@@ -1,4 +1,4 @@
-// Deutsch, "Du" – kurze, ruhige Texte (Brandguide 09).
+// Deutsch, "Du" – kurze, ruhige Texte.
 const de = {
   app: { tagline: "Asset- & IPAM-Software", by: "von Horizon Labs" },
   nav: {

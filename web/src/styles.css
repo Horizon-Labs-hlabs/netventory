@@ -8,7 +8,7 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Horizon Labs brand tokens (docs/brandguide.md) + Netventory status palette */
+/* Horizon Labs brand tokens + Netventory status palette */
 @theme {
   --font-head: "Montserrat", "Futura", "Inter", system-ui, sans-serif;
   --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;

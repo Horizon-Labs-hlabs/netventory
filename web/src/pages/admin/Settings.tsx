@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ArrowRight } from "lucide-react";
-import { get, put, type Settings } from "../../lib/api";
-import { errMsg } from "../../lib/util";
-import { Button, Card, ErrorBox, Field, PageHeader, SourceChip, Spinner, Toggle, toast } from "../../components/ui";
+import { ArrowLeft, ArrowRight, Plus, Trash2 } from "lucide-react";
+import { del, get, post, put, type Settings } from "../../lib/api";
+import { ago, errMsg } from "../../lib/util";
+import { Button, Card, Empty, ErrorBox, Field, PageHeader, SourceChip, Spinner, Toggle, toast } from "../../components/ui";
 
 const PRIO_FIELDS = ["*", "name", "hostname", "fqdn", "serial", "vendor", "model", "os", "os_version", "type"];
 const KINDS = ["vcenter", "proxmox", "wazuh", "checkmk"];
@@ -67,7 +67,72 @@ export function SettingsPage() {
             ))}
           </div>
         </Card>
+        <IgnoredNetworks />
       </div>
     </>
+  );
+}
+
+type IgnoredNet = { network: string; description: string; created_by: string; created_at: string; matches: number };
+
+// Common internal networks that container/virtualisation hosts report.
+const IGNORE_SUGGESTIONS: [string, string][] = [
+  ["172.17.0.0/16", "Docker bridge"], ["10.88.0.0/16", "Podman"], ["10.42.0.0/16", "k3s/RKE2 pods"], ["10.43.0.0/16", "k3s/RKE2 services"],
+  ["192.168.122.0/24", "libvirt default"],
+];
+
+function IgnoredNetworks() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["ignored-networks"], queryFn: () => get<IgnoredNet[]>("/ignored-networks") });
+  const [net, setNet] = useState("");
+  const [desc, setDesc] = useState("");
+  const [busy, setBusy] = useState(false);
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ["ignored-networks"] }); void qc.invalidateQueries({ queryKey: ["dashboard"] }); };
+  const add = async (network: string, description: string) => {
+    setBusy(true);
+    try {
+      const r = await post<{ network: string; removed: number }>("/ignored-networks", { network, description });
+      toast.ok(t("admin.ignoredAdded", { net: r.network, n: r.removed })); setNet(""); setDesc(""); refresh();
+    } catch (e) { toast.err(errMsg(e)); } finally { setBusy(false); }
+  };
+  const remove = async (n: IgnoredNet) => {
+    try { await del(`/ignored-networks?network=${encodeURIComponent(n.network)}`); refresh(); } catch (e) { toast.err(errMsg(e)); }
+  };
+  const have = new Set(q.data?.map((n) => n.network));
+  return (
+    <Card title={t("admin.ignoredNets")} className="lg:col-span-2" pad={false}>
+      <p className="m-0 border-b border-line px-5 py-3 text-[12.5px] text-fg-soft">{t("admin.ignoredNetsHint")}</p>
+      {q.isLoading ? <Spinner /> : !q.data?.length ? <Empty>{t("admin.ignoredNone")}</Empty> : (
+        <table className="data">
+          <thead><tr><th>{t("admin.network")}</th><th>{t("common.description")}</th><th>{t("admin.ignoredMatches")}</th><th /><th /></tr></thead>
+          <tbody>
+            {q.data.map((n) => (
+              <tr key={n.network}>
+                <td className="font-mono text-[12.5px]">{n.network}</td>
+                <td className="text-[13px]">{n.description || "–"}</td>
+                <td className="text-[12.5px] text-fg-soft">{n.matches}</td>
+                <td className="whitespace-nowrap text-[12px] text-fg-soft">{n.created_by} · {ago(n.created_at)}</td>
+                <td className="text-right"><button className="rounded p-1 text-fg-soft hover:bg-soft hover:text-crit" title={t("common.delete")} aria-label={t("common.delete")} onClick={() => remove(n)}><Trash2 size={14} /></button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <form className="grid gap-3 border-t border-line px-5 py-4" onSubmit={(e) => { e.preventDefault(); if (net) void add(net, desc); }}>
+        <div className="grid gap-3 md:grid-cols-[220px_1fr_auto] md:items-end">
+          <Field label={t("admin.network")}><input className="input font-mono" placeholder="172.17.0.0/16" value={net} onChange={(e) => setNet(e.target.value)} /></Field>
+          <Field label={t("common.description")}><input className="input" value={desc} onChange={(e) => setDesc(e.target.value)} /></Field>
+          <Button type="submit" icon={<Plus size={14} />} disabled={!net || busy}>{t("common.add")}</Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-[12px] text-fg-soft">
+          {t("admin.ignoredSuggest")}
+          {IGNORE_SUGGESTIONS.filter(([n]) => !have.has(n)).map(([n, d]) => (
+            <button key={n} type="button" onClick={() => { setNet(n); setDesc(d); }}
+              className="rounded-md border border-line px-2 py-0.5 hover:border-brand/60"><span className="font-mono">{n}</span> · {d}</button>
+          ))}
+        </div>
+      </form>
+    </Card>
   );
 }

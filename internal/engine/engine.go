@@ -230,6 +230,11 @@ func (e *Engine) RunInventory(ctx context.Context, id string) (err error) {
 		return err
 	}
 	stats.Records = len(recs)
+	ignored, err := e.ignoredNetworks(ctx)
+	if err != nil {
+		return err
+	}
+	stripIgnored(recs, ignored)
 	var vrfID *string
 	if v := c.Config.Options["vrf_id"]; v != "" {
 		vrfID = &v
@@ -633,4 +638,50 @@ func (e *Engine) RunStatus(ctx context.Context, id string) (err error) {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// ignoredNetworks returns the global IP ignore list (Settings).
+func (e *Engine) ignoredNetworks(ctx context.Context) ([]netip.Prefix, error) {
+	rows, err := e.db.Query(ctx, `SELECT network::text FROM ignored_networks`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []netip.Prefix
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, err
+		}
+		if p, err := netip.ParsePrefix(s); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out, rows.Err()
+}
+
+// stripIgnored removes globally ignored addresses from the records, before
+// they are stored and used for duplicate matching: the same Docker bridge
+// address on many hosts must neither show up nor link those hosts.
+func stripIgnored(recs []connector.Record, ignored []netip.Prefix) {
+	if len(ignored) == 0 {
+		return
+	}
+	keep := func(ips []string) []string {
+		out := ips[:0]
+		for _, ip := range ips {
+			if !isHidden(ignored, normalizeAddr(ip)) {
+				out = append(out, ip)
+			}
+		}
+		return out
+	}
+	for i := range recs {
+		r := &recs[i]
+		r.IPs = keep(r.IPs)
+		for j := range r.Interfaces {
+			it := &r.Interfaces[j]
+			it.IPs = keep(it.IPs)
+		}
+	}
 }

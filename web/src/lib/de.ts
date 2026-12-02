@@ -34,6 +34,7 @@ const de = {
     kicker: "Deine Umgebung", title: "Alles im Blick.", attention: "Handlungsbedarf", allGood: "Alles in Ordnung – nichts zu tun.",
     assets: "Assets", prefixes: "Subnetze", ips: "IP-Adressen", vlans: "VLANs", sources: "Datenquellen", byType: "Nach Typ",
     health: "Zustand", recent: "Letzte Änderungen", showAll: "Alle anzeigen",
+    ignore: "Ignorieren", ignoredCount: "{{n}} ignorierte Einträge anzeigen", ignoredTitle: "Ignorierte Einträge", restore: "Wiederherstellen",
     issue: {
       ip_conflict: "IP-Konflikte", health_crit: "Kritische Systeme", prefix_full: "Subnetze fast voll", ip_orphan: "IPs ohne Subnetz",
       health_warn: "Systeme mit Warnungen", merge_open: "Mögliche Dubletten", warranty: "Garantie läuft ab", eol: "End of Life erreicht",
@@ -144,6 +145,10 @@ const de = {
     target: "Ziel-Asset", type: "Art der Beziehung", manual: "manuell", direction: "Dieses Asset {{type}} …",
   },
   admin: {
+    ignoredNets: "Ignorierte Netze",
+    ignoredNetsHint: "IP-Adressen in diesen Netzen werden aus allen Datenquellen verworfen – sie werden keinem Asset zugeordnet und nicht für die Dubletten-Erkennung genutzt. Typisch: Docker-, Podman- oder Kubernetes-interne Netze. Manuell vergebene IPs bleiben unberührt.",
+    ignoredNone: "Keine Netze ignoriert.", network: "Netz (CIDR)", ignoredMatches: "Treffer",
+    ignoredAdded: "{{net}} ignoriert – {{n}} Adresse(n) entfernt", ignoredSuggest: "Vorschläge:",
     users: "Benutzer", newUser: "Neuer Benutzer", role: "Rolle", roles: { admin: "Admin", editor: "Editor", viewer: "Viewer" },
     rolesHint: "Viewer sehen alles, Editoren pflegen Inventar und IPAM, Admins verwalten Datenquellen, Benutzer und Einstellungen.",
     local: "Lokal", lastLogin: "Letzte Anmeldung", locked: "Gesperrt", unlock: "Entsperren", resetTOTP: "2FA zurücksetzen", disable: "Deaktivieren", enable: "Aktivieren",

@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Globe, Plus, Search, Trash2 } from "lucide-react";
-import { del, get, type IP } from "../lib/api";
+import { EyeOff, Globe, Plus, Search, Star, Trash2 } from "lucide-react";
+import { del, get, patch, type IP } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { cx, errMsg } from "../lib/util";
 import { Badge, Button, Copy, Empty, ErrorBox, PageHeader, SourceChip, Spinner, TypeIcon, toast, useConfirm } from "../components/ui";
-import { AssignIP } from "./AssetDetail";
+import { AssignIP, HideIP } from "./AssetDetail";
 
 export function AddressesPage() {
   const { t } = useTranslation();
@@ -18,6 +18,7 @@ export function AddressesPage() {
   const [q, setQ] = useState(sp.get("q") ?? "");
   const [dq, setDq] = useState(q);
   const [reserve, setReserve] = useState(false);
+  const [hide, setHide] = useState<IP | null>(null);
   const issue = sp.get("issue") ?? "";
   useEffect(() => { const h = setTimeout(() => setDq(q), 220); return () => clearTimeout(h); }, [q]);
   const list = useQuery({ queryKey: ["ips", issue, dq], queryFn: () => get<IP[]>(`/ips?issue=${issue}&q=${encodeURIComponent(dq)}`) });
@@ -26,6 +27,11 @@ export function AddressesPage() {
     if (!(await confirm.ask(t("common.confirmDelete")))) return;
     try { await del(`/ips/${ip.id}`); void qc.invalidateQueries({ queryKey: ["ips"] }); } catch (e) { toast.err(errMsg(e)); }
   };
+  const refresh = () => void qc.invalidateQueries({ queryKey: ["ips"] });
+  const makePrimary = async (ip: IP) => {
+    try { await patch(`/ips/${ip.id}`, { is_primary: true }); toast.ok(t("asset.primarySet")); refresh(); } catch (e) { toast.err(errMsg(e)); }
+  };
+  const iconBtn = "rounded p-1 text-fg-soft hover:bg-soft";
   return (
     <>
       <PageHeader kicker={t("ipam.kicker")} title={t("ipam.addressesTitle")}
@@ -54,7 +60,14 @@ export function AddressesPage() {
                     <td className="text-[12.5px]">{ip.dns_name || "–"}</td>
                     <td><Badge>{t(`ipam.ipStatus.${ip.status}`)}</Badge></td>
                     <td>{ip.source ? <SourceChip kind={ip.source} /> : <span className="text-[12px] text-fg-soft">{t("rel.manual")}</span>}</td>
-                    <td className="text-right">{can("editor") && !ip.source && <button className="text-fg-soft hover:text-crit" onClick={() => remove(ip)}><Trash2 size={14} /></button>}</td>
+                    <td className="whitespace-nowrap text-right">{can("editor") && (
+                      <div className="inline-flex items-center gap-1">
+                        {ip.asset_id && !ip.is_primary && <button className={cx(iconBtn, "hover:text-brand")} title={t("asset.makePrimary")} aria-label={t("asset.makePrimary")} onClick={() => makePrimary(ip)}><Star size={14} /></button>}
+                        {ip.source && ip.asset_id
+                          ? <button className={cx(iconBtn, "hover:text-fg")} title={t("asset.hideIP")} aria-label={t("asset.hideIP")} onClick={() => setHide(ip)}><EyeOff size={14} /></button>
+                          : !ip.source && <button className={cx(iconBtn, "hover:text-crit")} title={t("common.delete")} aria-label={t("common.delete")} onClick={() => remove(ip)}><Trash2 size={14} /></button>}
+                      </div>
+                    )}</td>
                   </tr>
                 ))}
               </tbody>
@@ -63,6 +76,7 @@ export function AddressesPage() {
         )}
       </div>
       {reserve && <AssignIP open onClose={() => setReserve(false)} onDone={() => qc.invalidateQueries({ queryKey: ["ips"] })} />}
+      <HideIP address={hide?.address ?? null} assetId={hide?.asset_id ?? ""} onClose={() => setHide(null)} onDone={refresh} />
       {confirm.node}
     </>
   );

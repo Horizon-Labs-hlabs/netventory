@@ -280,7 +280,7 @@ function hideRanges(addr: string): string[] {
   return [`${addr}/32`, `${o[0]}.${o[1]}.${o[2]}.0/24`, `${o[0]}.${o[1]}.0.0/16`];
 }
 
-function HideIP({ address, assetId, onClose, onDone }: { address: string | null; assetId: string; onClose: () => void; onDone: () => void }) {
+export function HideIP({ address, assetId, onClose, onDone }: { address: string | null; assetId: string; onClose: () => void; onDone: () => void }) {
   const { t } = useTranslation();
   const [net, setNet] = useState("");
   const [busy, setBusy] = useState(false);

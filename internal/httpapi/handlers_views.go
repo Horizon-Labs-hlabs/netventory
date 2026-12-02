@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -93,14 +94,26 @@ type issueItem struct {
 	ID    string `json:"id" db:"id"`
 	Label string `json:"label" db:"label"`
 	Sub   string `json:"sub" db:"sub"`
+	Key   string `json:"key" db:"key"`
 }
 
 type issue struct {
-	Code     string      `json:"code"`
-	Severity string      `json:"severity"`
-	Count    int         `json:"count"`
-	Items    []issueItem `json:"items"`
-	Link     string      `json:"link"`
+	Code      string      `json:"code"`
+	Severity  string      `json:"severity"`
+	Count     int         `json:"count"`
+	Items     []issueItem `json:"items"`
+	Link      string      `json:"link"`
+	Dismissed int         `json:"dismissed"`
+}
+
+// issueKey is the SQL expression that identifies one entry of a check, so a
+// dismissal survives changes of the descriptive columns. Address checks key on
+// the address (several assets can share it), everything else on the row id.
+func issueKey(code string) string {
+	if strings.HasPrefix(code, "ip_") {
+		return "x.label"
+	}
+	return "coalesce(nullif(x.id,''), x.label)"
 }
 
 // GET /api/dashboard – counts plus a prioritised "needs attention" list.
@@ -134,61 +147,62 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	issues := []issue{}
-	addIssue := func(code, sev, link, countSQL, itemsSQL string, args ...any) error {
+	dismissed := map[string]int{}
+	if rows, err := list[kv](ctx, s.db, `SELECT code AS key, count(*)::int AS count FROM dismissed_issues GROUP BY code`); err == nil {
+		for _, r := range rows {
+			dismissed[r.Key] = r.Count
+		}
+	}
+	// Each check is its items query; dismissed entries are filtered out and
+	// the count is taken over what is left.
+	addIssue := func(code, sev, link, itemsSQL string, args ...any) error {
+		key := issueKey(code)
+		codeArg := fmt.Sprintf("$%d", len(args)+1)
+		visible := `SELECT x.*, ` + key + ` AS key FROM (` + itemsSQL + `) x
+			WHERE NOT EXISTS(SELECT 1 FROM dismissed_issues d WHERE d.code=` + codeArg + ` AND d.item_key=` + key + `)`
+		qargs := append(append([]any{}, args...), code)
 		var n int
-		if err := s.db.QueryRow(ctx, countSQL, args...).Scan(&n); err != nil {
+		if err := s.db.QueryRow(ctx, `SELECT count(*) FROM (`+visible+`) v`, qargs...).Scan(&n); err != nil {
 			return err
 		}
 		if n == 0 {
 			return nil
 		}
-		items, err := list[issueItem](ctx, s.db, itemsSQL+" LIMIT 5", args...)
+		items, err := list[issueItem](ctx, s.db, visible+" LIMIT 5", qargs...)
 		if err != nil {
 			return err
 		}
-		issues = append(issues, issue{Code: code, Severity: sev, Count: n, Items: items, Link: link})
+		issues = append(issues, issue{Code: code, Severity: sev, Count: n, Items: items, Link: link, Dismissed: dismissed[code]})
 		return nil
 	}
 	conflictCond := `EXISTS(SELECT 1 FROM ip_addresses o WHERE host(o.address)=host(i.address) AND o.vrf_id IS NOT DISTINCT FROM i.vrf_id AND o.asset_id IS DISTINCT FROM i.asset_id AND o.id<>i.id)`
 	checks := []struct {
-		code, sev, link, count, items string
-		args                          []any
+		code, sev, link, items string
+		args                   []any
 	}{
 		{"ip_conflict", "crit", "/ipam/addresses?issue=conflict",
-			`SELECT count(DISTINCT host(i.address)) FROM ip_addresses i WHERE ` + conflictCond,
 			`SELECT DISTINCT ON (host(i.address)) coalesce(i.asset_id::text,'') AS id, host(i.address) AS label, coalesce(a.name,'') AS sub FROM ip_addresses i LEFT JOIN assets a ON a.id=i.asset_id WHERE ` + conflictCond + ` ORDER BY host(i.address)`, nil},
 		{"health_crit", "crit", "/assets?health=crit",
-			`SELECT count(*) FROM assets WHERE asset_health(id)='crit'`,
 			`SELECT a.id::text AS id, a.name AS label, coalesce((SELECT string_agg(status_summary, ' · ') FROM source_records WHERE asset_id=a.id AND status_state='crit'),'') AS sub FROM assets a WHERE asset_health(a.id)='crit' ORDER BY a.name`, nil},
 		{"prefix_full", "warn", "/ipam",
-			`SELECT count(*) FROM (` + prefixUsageSQL + `) x WHERE pct >= $1`,
 			`SELECT id, cidr AS label, round(pct)::text || ' %' AS sub FROM (` + prefixUsageSQL + `) x WHERE pct >= $1 ORDER BY pct DESC`, []any{st.UtilizationWarn}},
 		{"ip_orphan", "warn", "/ipam/addresses?issue=orphan",
-			`SELECT count(*) FROM ip_addresses i WHERE NOT EXISTS(SELECT 1 FROM prefixes p WHERE i.address <<= p.cidr AND p.vrf_id IS NOT DISTINCT FROM i.vrf_id)`,
 			`SELECT coalesce(i.asset_id::text,'') AS id, host(i.address) AS label, coalesce(a.name,'') AS sub FROM ip_addresses i LEFT JOIN assets a ON a.id=i.asset_id WHERE NOT EXISTS(SELECT 1 FROM prefixes p WHERE i.address <<= p.cidr AND p.vrf_id IS NOT DISTINCT FROM i.vrf_id) ORDER BY i.address`, nil},
 		{"health_warn", "warn", "/assets?health=warn",
-			`SELECT count(*) FROM assets WHERE asset_health(id)='warn'`,
 			`SELECT a.id::text AS id, a.name AS label, coalesce((SELECT string_agg(status_summary, ' · ') FROM source_records WHERE asset_id=a.id AND status_state='warn'),'') AS sub FROM assets a WHERE asset_health(a.id)='warn' ORDER BY a.name`, nil},
 		{"merge_open", "info", "/merge",
-			`SELECT count(*) FROM merge_candidates WHERE status='open'`,
 			`SELECT m.id::text AS id, a.name || ' ⇄ ' || b.name AS label, m.score::text || ' %' AS sub FROM merge_candidates m JOIN assets a ON a.id=m.asset_a JOIN assets b ON b.id=m.asset_b WHERE m.status='open' ORDER BY m.score DESC`, nil},
 		{"warranty", "warn", "/assets?issue=warranty",
-			`SELECT count(*) FROM assets WHERE warranty_end IS NOT NULL AND warranty_end < current_date + $1::int AND status<>'decommissioned'`,
 			`SELECT id::text AS id, name AS label, to_char(warranty_end,'YYYY-MM-DD') AS sub FROM assets WHERE warranty_end IS NOT NULL AND warranty_end < current_date + $1::int AND status<>'decommissioned' ORDER BY warranty_end`, []any{st.WarrantyWarnDays}},
 		{"eol", "warn", "/assets?issue=eol",
-			`SELECT count(*) FROM assets WHERE eol_date IS NOT NULL AND eol_date < current_date + $1::int AND status<>'decommissioned'`,
 			`SELECT id::text AS id, name AS label, to_char(eol_date,'YYYY-MM-DD') AS sub FROM assets WHERE eol_date IS NOT NULL AND eol_date < current_date + $1::int AND status<>'decommissioned' ORDER BY eol_date`, []any{st.WarrantyWarnDays}},
 		{"stale", "warn", "/assets?issue=stale",
-			`SELECT count(*) FROM assets a WHERE a.status='active' AND EXISTS(SELECT 1 FROM source_records sr WHERE sr.asset_id=a.id) AND (a.last_seen_at IS NULL OR a.last_seen_at < now() - make_interval(days => $1))`,
 			`SELECT a.id::text AS id, a.name AS label, coalesce(to_char(a.last_seen_at,'YYYY-MM-DD'),'') AS sub FROM assets a WHERE a.status='active' AND EXISTS(SELECT 1 FROM source_records sr WHERE sr.asset_id=a.id) AND (a.last_seen_at IS NULL OR a.last_seen_at < now() - make_interval(days => $1)) ORDER BY a.last_seen_at NULLS FIRST`, []any{st.StaleDays}},
 		{"no_owner", "info", "/assets?issue=no_owner",
-			`SELECT count(*) FROM assets WHERE owner='' AND status='active'`,
 			`SELECT id::text AS id, name AS label, type AS sub FROM assets WHERE owner='' AND status='active' ORDER BY name`, nil},
 		{"no_site", "info", "/assets?issue=no_site",
-			`SELECT count(*) FROM assets WHERE site_id IS NULL AND status='active'`,
 			`SELECT id::text AS id, name AS label, type AS sub FROM assets WHERE site_id IS NULL AND status='active' ORDER BY name`, nil},
 		{"connector_error", "crit", "/sources",
-			`SELECT count(*) FROM connectors WHERE enabled AND last_error<>''`,
 			`SELECT id::text AS id, name AS label, left(last_error, 120) AS sub FROM connectors WHERE enabled AND last_error<>'' ORDER BY name`, nil},
 	}
 	// Coverage gaps only make sense once the respective source exists.
@@ -201,19 +215,18 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 		}
 		cond := `a.status='active' AND a.type IN ('server','vm','hypervisor') AND NOT EXISTS(SELECT 1 FROM source_records sr JOIN connectors c ON c.id=sr.connector_id WHERE sr.asset_id=a.id AND c.kind=$1 AND NOT sr.gone)`
 		checks = append(checks, struct {
-			code, sev, link, count, items string
-			args                          []any
-		}{code, "warn", "/assets?missing_source=" + kind, `SELECT count(*) FROM assets a WHERE ` + cond,
+			code, sev, link, items string
+			args                   []any
+		}{code, "warn", "/assets?missing_source=" + kind,
 			`SELECT a.id::text AS id, a.name AS label, a.type AS sub FROM assets a WHERE ` + cond + ` ORDER BY a.name`, []any{kind}})
 	}
 	checks = append(checks, struct {
-		code, sev, link, count, items string
-		args                          []any
+		code, sev, link, items string
+		args                   []any
 	}{"agent_disconnected", "warn", "/assets?source=wazuh&health=warn,crit,unknown",
-		`SELECT count(*) FROM source_records sr JOIN connectors c ON c.id=sr.connector_id WHERE c.kind='wazuh' AND NOT sr.gone AND sr.status_details->>'agent_status' IN ('disconnected','never_connected')`,
 		`SELECT coalesce(sr.asset_id::text,'') AS id, sr.data->>'name' AS label, coalesce(sr.status_details->>'last_keepalive','') AS sub FROM source_records sr JOIN connectors c ON c.id=sr.connector_id WHERE c.kind='wazuh' AND NOT sr.gone AND sr.status_details->>'agent_status' IN ('disconnected','never_connected') ORDER BY 2`, nil})
 	for _, c := range checks {
-		if err := addIssue(c.code, c.sev, c.link, c.count, c.items, c.args...); err != nil {
+		if err := addIssue(c.code, c.sev, c.link, c.items, c.args...); err != nil {
 			return err
 		}
 	}

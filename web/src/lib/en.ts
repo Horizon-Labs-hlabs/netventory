@@ -35,6 +35,7 @@ const en: Dict = {
     kicker: "Your environment", title: "Everything at a glance.", attention: "Needs attention", allGood: "All good – nothing to do.",
     assets: "Assets", prefixes: "Subnets", ips: "IP addresses", vlans: "VLANs", sources: "Data sources", byType: "By type",
     health: "Health", recent: "Recent changes", showAll: "Show all",
+    ignore: "Ignore", ignoredCount: "Show {{n}} ignored entries", ignoredTitle: "Ignored entries", restore: "Restore",
     issue: {
       ip_conflict: "IP conflicts", health_crit: "Critical systems", prefix_full: "Subnets almost full", ip_orphan: "IPs outside any subnet",
       health_warn: "Systems with warnings", merge_open: "Possible duplicates", warranty: "Warranty expiring", eol: "End of life reached",
@@ -145,6 +146,10 @@ const en: Dict = {
     target: "Target asset", type: "Relation type", manual: "manual", direction: "This asset {{type}} …",
   },
   admin: {
+    ignoredNets: "Ignored networks",
+    ignoredNetsHint: "Addresses in these networks are dropped from every data source – they are not assigned to any asset and not used for duplicate detection. Typical: Docker, Podman or Kubernetes internal networks. Manually assigned addresses are not affected.",
+    ignoredNone: "No networks ignored.", network: "Network (CIDR)", ignoredMatches: "Matches",
+    ignoredAdded: "{{net}} ignored – {{n}} address(es) removed", ignoredSuggest: "Suggestions:",
     users: "Users", newUser: "New user", role: "Role", roles: { admin: "Admin", editor: "Editor", viewer: "Viewer" },
     rolesHint: "Viewers see everything, editors maintain inventory and IPAM, admins manage data sources, users and settings.",
     local: "Local", lastLogin: "Last sign-in", locked: "Locked", unlock: "Unlock", resetTOTP: "Reset 2FA", disable: "Disable", enable: "Enable",

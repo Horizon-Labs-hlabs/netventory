@@ -36,6 +36,12 @@ func (s *Server) routes(mux *http.ServeMux) {
 	// overview
 	h("GET /api/search", roleViewer, s.search)
 	h("GET /api/dashboard", roleViewer, s.dashboard)
+	h("GET /api/dashboard/dismissed", roleViewer, s.listDismissed)
+	h("POST /api/dashboard/dismissed", roleEditor, s.dismissIssue)
+	h("DELETE /api/dashboard/dismissed", roleEditor, s.restoreIssue)
+	h("GET /api/ignored-networks", roleViewer, s.listIgnoredNetworks)
+	h("POST /api/ignored-networks", roleAdmin, s.addIgnoredNetwork)
+	h("DELETE /api/ignored-networks", roleAdmin, s.deleteIgnoredNetwork)
 	h("GET /api/map", roleViewer, s.topology)
 	h("GET /api/heatmap", roleViewer, s.heatmap)
 

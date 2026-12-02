@@ -24,6 +24,9 @@ var fixtures = map[string]string{
 		{"metadata":{"name":"coredns","namespace":"kube-system"},"spec":{"replicas":2},"status":{"readyReplicas":2}}]}`,
 	"/k8s/clusters/local/apis/apps/v1/statefulsets": `{"items":[{"metadata":{"name":"shop-db","namespace":"shop","labels":{"app.kubernetes.io/part-of":"shop"}},"spec":{"replicas":1},"status":{"readyReplicas":1}}]}`,
 	"/k8s/clusters/local/apis/apps/v1/daemonsets":   `{"items":[]}`,
+	"/k8s/clusters/local/apis/velero.io/v1/backups": `{"items":[{"metadata":{"name":"nightly-1"},"spec":{"includedNamespaces":["tools"]},
+		"status":{"phase":"Failed","startTimestamp":"2026-12-01T02:00:00Z","failureReason":"disk full"}}]}`,
+	"/k8s/clusters/local/apis/velero.io/v1/schedules": `{"items":[]}`,
 	"/k8s/clusters/local/apis/networking.k8s.io/v1/ingresses": `{"items":[{"metadata":{"name":"shop","namespace":"shop","labels":{"app.kubernetes.io/part-of":"shop"}},
 		"spec":{"tls":[{"hosts":["shop.example.com"]}],"rules":[{"host":"shop.example.com"}]}}]}`,
 	"/k8s/clusters/local/apis/aquasecurity.github.io/v1alpha1/vulnerabilityreports": `{"items":[
@@ -102,6 +105,12 @@ func TestStatusAndVulns(t *testing.T) {
 	for _, s := range sts {
 		if s.ExternalID == "app/local/shop/shop" && s.State != "warn" {
 			t.Errorf("shop status %s", s.State)
+		}
+		if s.ExternalID == "app/local/tools/tools" && (s.State != "crit" || s.Details["backup"].(backupInfo).Reason != "disk full") {
+			t.Errorf("tools backup status %s %+v", s.State, s.Details["backup"])
+		}
+		if s.ExternalID == "app/local/shop/shop" && s.Details["backup"].(backupInfo).State != "missing" {
+			t.Errorf("shop backup %+v", s.Details["backup"])
 		}
 		if s.ExternalID == "cluster/c-old" && s.State != "crit" {
 			t.Errorf("old cluster status %s", s.State)

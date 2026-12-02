@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"netventory/internal/connector"
 )
@@ -33,6 +34,9 @@ type Client struct {
 	clusters []string // optional filter (ids or names)
 	exclude  []string
 
+	backupCheck  string        // stateful | all | off
+	backupMaxAge time.Duration // last successful Velero backup must be newer
+
 	once sync.Once
 	snap []*clusterData
 	err  error
@@ -48,7 +52,8 @@ func New(cfg connector.Config) (connector.Connector, error) {
 		return nil, err
 	}
 	base := strings.TrimSuffix(strings.TrimRight(cfg.BaseURL, "/"), "/v3")
-	c := &Client{base: base, auth: "Bearer " + tok, http: hc, clusters: splitList(cfg.Options["clusters"]), exclude: defaultExcluded}
+	c := &Client{base: base, auth: "Bearer " + tok, http: hc, clusters: splitList(cfg.Options["clusters"]), exclude: defaultExcluded,
+		backupCheck: strings.ToLower(strings.TrimSpace(cfg.Options["backup_check"])), backupMaxAge: parseHours(cfg.Options["backup_max_age_hours"], 26)}
 	if v, ok := cfg.Options["exclude_namespaces"]; ok && strings.TrimSpace(v) != "" {
 		c.exclude = splitList(v)
 	}
@@ -412,6 +417,14 @@ func (c *Client) Test(ctx context.Context) (*connector.TestResult, error) {
 		if err := c.get(ctx, "/k8s/clusters/"+url.PathEscape(cl.ID)+"/apis/aquasecurity.github.io/v1alpha1/vulnerabilityreports", url.Values{"limit": {"1"}}, &probe); err != nil {
 			warnings = append(warnings, fmt.Sprintf("cluster %s: no Trivy Operator reports readable – container vulnerabilities unavailable", cl.Name))
 		}
+		if c.backupCheck != "off" {
+			if _, _, ok, msg := c.loadVelero(ctx, cl.ID); !ok {
+				if msg == "" {
+					msg = "Velero not installed"
+				}
+				warnings = append(warnings, fmt.Sprintf("cluster %s: %s – backup check unavailable", cl.Name, msg))
+			}
+		}
 	}
 	if len(cls) == 0 {
 		warnings = append(warnings, "the token sees no cluster – grant it at least read-only access to the clusters")
@@ -535,6 +548,17 @@ func (c *Client) Status(ctx context.Context) ([]connector.Status, error) {
 		default:
 			st.State = "warn"
 		}
+		var backups []veleroBackup
+		var schedules []veleroSchedule
+		velero, veleroErr := false, ""
+		if cd.Reachable && c.backupCheck != "off" {
+			backups, schedules, velero, veleroErr = c.loadVelero(ctx, cl.ID)
+			st.Details["velero"] = velero
+			if veleroErr != "" {
+				st.Details["velero_error"] = veleroErr
+			}
+		}
+		now := time.Now()
 		out = append(out, st)
 		for _, n := range cd.Nodes {
 			s := connector.Status{ExternalID: nodeExt(cl.ID, n.Metadata.Name), State: "crit", Summary: "NotReady"}
@@ -567,6 +591,16 @@ func (c *Client) Status(ctx context.Context) ([]connector.Status, error) {
 				s.State = "crit"
 			default:
 				s.State = "warn"
+			}
+			if velero {
+				bi := evalBackup(a.Namespace, appLabels(a), backups, schedules, c.requiresBackup(a), now, c.backupMaxAge)
+				s.Details["backup"] = bi
+				if bi.Alert || bi.State == "ok" {
+					s.Summary += " · " + bi.summary(now)
+				}
+				if s.State != "off" {
+					s.State = worse(s.State, backupState(bi))
+				}
 			}
 			out = append(out, s)
 		}

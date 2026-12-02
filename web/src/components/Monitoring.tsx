@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { Activity, ExternalLink, ShieldCheck, Wrench } from "lucide-react";
+import { Activity, Archive, ExternalLink, ShieldCheck, Wrench } from "lucide-react";
 import type { SourceRecord } from "../lib/api";
-import { ago, cx } from "../lib/util";
+import { ago, cx, fmtDate } from "../lib/util";
 import { Badge, HealthBadge, HealthDot, SourceChip } from "./ui";
 
 type CmkDetails = {
@@ -149,7 +149,59 @@ export function GenericStatusPanel({ r }: { r: SourceRecord }) {
   );
 }
 
+type Backup = {
+  state: "ok" | "partial" | "failed" | "stale" | "missing" | "running"; alert: boolean; last_success?: string; last_name?: string;
+  last_phase?: string; last_at?: string; errors?: number; warnings?: number; reason?: string; schedules?: string[]; max_age_hours: number;
+};
+type RancherDetails = {
+  workloads?: { kind: string; name: string; desired: number; ready: number }[]; backup?: Backup;
+  state?: string; nodes?: number; applications?: number; velero?: boolean; velero_error?: string;
+};
+
+export function RancherPanel({ r }: { r: SourceRecord }) {
+  const { t } = useTranslation();
+  const d = (r.status_details ?? {}) as RancherDetails;
+  const b = d.backup;
+  const bTone = !b ? "neutral" : b.state === "failed" ? "crit" : b.alert ? "warn" : b.state === "ok" ? "brand" : "neutral";
+  return (
+    <section className="card overflow-hidden">
+      <Head r={r} icon={<Activity size={18} />} />
+      <div className="grid gap-4 p-4 text-[13px]">
+        <div className="font-semibold">{r.status_summary || "–"}</div>
+        {d.workloads && d.workloads.length > 0 && (
+          <table className="data">
+            <thead><tr><th>Workload</th><th className="text-right">{t("apps.attr.replicas")}</th></tr></thead>
+            <tbody>{d.workloads.map((w) => (
+              <tr key={w.kind + w.name}>
+                <td><span className="text-fg-soft">{w.kind}/</span>{w.name}</td>
+                <td className={cx("text-right font-mono", w.ready < w.desired && (w.ready === 0 ? "text-crit" : "text-warn"))}>{w.ready}/{w.desired}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        )}
+        {b && (
+          <div className="rounded-xl border border-line p-3">
+            <div className="mb-2 flex items-center gap-2">
+              <Archive size={15} className="text-fg-soft" /><span className="font-head text-[13px] font-bold">{t("backup.title")}</span>
+              <Badge tone={bTone} className="ml-auto">{t(`backup.state.${b.state}`)}</Badge>
+            </div>
+            <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12.5px]">
+              <dt className="text-fg-soft">{t("backup.lastSuccess")}</dt><dd className="m-0">{b.last_success ? `${fmtDate(b.last_success, true)} (${ago(b.last_success)})` : "–"}</dd>
+              {b.last_name && <><dt className="text-fg-soft">{t("backup.lastRun")}</dt><dd className="m-0 font-mono text-[12px]">{b.last_name} · {b.last_phase}{b.errors ? ` · ${b.errors} errors` : ""}{b.warnings ? ` · ${b.warnings} warnings` : ""}</dd></>}
+              {b.reason && <><dt className="text-fg-soft">{t("backup.reason")}</dt><dd className="m-0 text-crit">{b.reason}</dd></>}
+              <dt className="text-fg-soft">{t("backup.schedules")}</dt><dd className="m-0 font-mono text-[12px]">{b.schedules?.join(", ") || "–"}</dd>
+              <dt className="text-fg-soft">{t("backup.maxAge")}</dt><dd className="m-0">{b.max_age_hours} h</dd>
+            </dl>
+          </div>
+        )}
+        {d.velero_error && <div className="text-[12px] text-warn">Velero: {d.velero_error}</div>}
+      </div>
+    </section>
+  );
+}
+
 export function StatusPanel({ r }: { r: SourceRecord }) {
+  if (r.kind === "rancher") return <RancherPanel r={r} />;
   if (r.kind === "checkmk") return <CheckmkPanel r={r} />;
   if (r.kind === "wazuh") return <WazuhPanel r={r} />;
   return <GenericStatusPanel r={r} />;

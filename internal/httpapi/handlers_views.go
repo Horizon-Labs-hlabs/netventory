@@ -202,6 +202,9 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 			`SELECT id::text AS id, name AS label, type AS sub FROM assets WHERE owner='' AND status='active' ORDER BY name`, nil},
 		{"no_site", "info", "/assets?issue=no_site",
 			`SELECT id::text AS id, name AS label, type AS sub FROM assets WHERE site_id IS NULL AND status='active' AND type NOT IN ('application','cluster') ORDER BY name`, nil},
+		{"backup_problem", "warn", "/applications?health=warn,crit",
+			`SELECT sr.asset_id::text AS id, a.name AS label, sr.status_details->'backup'->>'state' AS sub FROM source_records sr JOIN assets a ON a.id=sr.asset_id JOIN connectors c ON c.id=sr.connector_id
+			WHERE c.kind='rancher' AND NOT sr.gone AND (sr.status_details->'backup'->>'alert')::boolean ORDER BY a.name`, nil},
 		{"vuln_critical", "crit", "/vulnerabilities?severity=critical",
 			`SELECT a.id::text AS id, a.name AS label, (asset_vuln_counts(a.id))[1]::text || ' CVE' AS sub FROM assets a WHERE a.status<>'decommissioned' AND (asset_vuln_counts(a.id))[1] > 0 ORDER BY (asset_vuln_counts(a.id))[1] DESC, a.name`, nil},
 		{"connector_error", "crit", "/sources",

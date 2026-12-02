@@ -40,7 +40,7 @@ const en: Dict = {
       ip_conflict: "IP conflicts", health_crit: "Critical systems", prefix_full: "Subnets almost full", ip_orphan: "IPs outside any subnet",
       health_warn: "Systems with warnings", merge_open: "Possible duplicates", warranty: "Warranty expiring", eol: "End of life reached",
       stale: "No longer seen", no_owner: "No owner", no_site: "No site", connector_error: "Data sources with errors",
-      no_monitoring: "Servers without Checkmk monitoring", no_agent: "Systems without Wazuh agent", vuln_critical: "Systems with critical CVEs", agent_disconnected: "Wazuh agents disconnected",
+      no_monitoring: "Servers without Checkmk monitoring", no_agent: "Systems without Wazuh agent", vuln_critical: "Systems with critical CVEs", backup_problem: "Applications with backup problems", agent_disconnected: "Wazuh agents disconnected",
     },
   },
   health: { ok: "OK", warn: "Warning", crit: "Critical", unknown: "Unknown", off: "Off", none: "No status" },
@@ -131,7 +131,7 @@ const en: Dict = {
       rancher: "API token of a user with read-only access to the clusters (e.g. role “Read-only” / “View Cluster Members”). Reads clusters, nodes and applications (label app.kubernetes.io/part-of or /name, otherwise namespace) and – where the Trivy Operator runs – container vulnerabilities.",
     },
     secret: { token_id: "Token ID (user@realm!token)", token_secret: "Token secret", username: "Username", password: "Password", secret: "Automation secret", indexer_username: "Indexer user", token: "API token (token-xxxxx:…)", indexer_password: "Indexer password" },
-    option: { vrf_id: "VRF for discovered IPs", indexer_url: "Indexer URL (e.g. https://wazuh-indexer:9200)", clusters: "Only these clusters (name or ID, comma-separated – empty = all)", exclude_namespaces: "Ignore namespaces (comma-separated, * allowed – empty = system namespaces)", dashboard_url: "Dashboard URL (for links)" },
+    option: { vrf_id: "VRF for discovered IPs", indexer_url: "Indexer URL (e.g. https://wazuh-indexer:9200)", backup_check: "Require a Velero backup for: stateful (default), all or off", backup_max_age_hours: "Backup is stale after (hours, default 26)", clusters: "Only these clusters (name or ID, comma-separated – empty = all)", exclude_namespaces: "Ignore namespaces (comma-separated, * allowed – empty = system namespaces)", dashboard_url: "Dashboard URL (for links)" },
     stats: "{{records}} objects · {{created}} new · {{linked}} linked · {{suggested}} suggestions · {{gone}} gone",
     raw: "Reported objects",
   },
@@ -140,6 +140,10 @@ const en: Dict = {
     hint: "Applications are assets just like servers and VMs: with dependencies, health and vulnerabilities. Create them by hand or read them from Rancher/Kubernetes.",
     empty: "No applications yet. Create one or connect Rancher as a data source.",
     attr: { cluster: "Cluster", namespace: "Namespace", replicas: "Ready", workloads: "Workloads", images: "Images", hosts: "Hosts" },
+  },
+  backup: {
+    title: "Velero backup", lastSuccess: "Last successful", lastRun: "Last run", reason: "Error", schedules: "Schedules", maxAge: "Max. age",
+    state: { ok: "OK", partial: "Partially failed", failed: "Failed", stale: "Stale", missing: "No backup", running: "Running" },
   },
   vuln: {
     kicker: "Security", title: "Vulnerabilities", hint: "Known vulnerabilities (CVEs) of your systems and applications – from Wazuh (hosts) and the Trivy Operator (containers).",

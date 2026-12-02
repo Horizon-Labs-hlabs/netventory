@@ -65,6 +65,10 @@ CLI: `netventory serve | migrate | healthcheck | create-admin <user> (password o
 
 Rancher: platform namespaces (`kube-*`, `cattle-*`, `fleet-*`, `cert-manager`, `ingress-nginx`, …) are skipped by default – override with
 the *exclude namespaces* option. Findings of skipped workloads are attached to the cluster asset.
+If Velero runs in a cluster, every application is checked against the Velero `Backup` objects that cover its namespace
+(and label selector): a failed newest backup turns the app critical, a partial or older-than-26 h backup a warning.
+By default a backup is only *required* for apps with a StatefulSet (`backup_check`: `stateful` | `all` | `off`).
+The read-only role needs `get`/`list` on `velero.io` `backups` and `schedules`.
 
 ## Development
 

@@ -40,7 +40,7 @@ const de = {
       health_warn: "Systeme mit Warnungen", merge_open: "Mögliche Dubletten", warranty: "Garantie läuft ab", eol: "End of Life erreicht",
       stale: "Nicht mehr gesehen", no_owner: "Ohne Verantwortlichen", no_site: "Ohne Standort", connector_error: "Datenquellen mit Fehlern",
       no_monitoring: "Server ohne Checkmk-Monitoring", no_agent: "Systeme ohne Wazuh-Agent", agent_disconnected: "Wazuh-Agents getrennt",
-      vuln_critical: "Systeme mit kritischen CVEs",
+      vuln_critical: "Systeme mit kritischen CVEs", backup_problem: "Applikationen mit Backup-Problemen",
     },
   },
   health: { ok: "OK", warn: "Warnung", crit: "Kritisch", unknown: "Unbekannt", off: "Aus", none: "Ohne Status" },
@@ -132,6 +132,7 @@ const de = {
     },
     secret: { token_id: "Token-ID (user@realm!token)", token_secret: "Token-Secret", username: "Benutzername", password: "Passwort", secret: "Automation-Secret", indexer_username: "Indexer-Benutzer", indexer_password: "Indexer-Passwort", token: "API-Token (token-xxxxx:…)" },
     option: { vrf_id: "VRF für gefundene IPs", indexer_url: "Indexer-URL (z. B. https://wazuh-indexer:9200)", dashboard_url: "Dashboard-URL (für Links)",
+      backup_check: "Velero-Backup verlangen für: stateful (Standard), all oder off", backup_max_age_hours: "Backup gilt als veraltet nach (Stunden, Standard 26)",
       clusters: "Nur diese Cluster (Name oder ID, kommagetrennt – leer = alle)", exclude_namespaces: "Namespaces ignorieren (kommagetrennt, * erlaubt – leer = System-Namespaces)" },
     stats: "{{records}} Objekte · {{created}} neu · {{linked}} verknüpft · {{suggested}} Vorschläge · {{gone}} verschwunden",
     raw: "Gemeldete Objekte",
@@ -141,6 +142,10 @@ const de = {
     hint: "Applikationen sind Assets wie Server und VMs: mit Abhängigkeiten, Zustand und Schwachstellen. Lege sie von Hand an oder lies sie aus Rancher/Kubernetes.",
     empty: "Noch keine Applikationen. Leg eine an oder verbinde Rancher als Datenquelle.",
     attr: { cluster: "Cluster", namespace: "Namespace", replicas: "Bereit", workloads: "Workloads", images: "Images", hosts: "Hosts" },
+  },
+  backup: {
+    title: "Velero-Backup", lastSuccess: "Letztes erfolgreiches", lastRun: "Letzter Lauf", reason: "Fehler", schedules: "Zeitpläne", maxAge: "Max. Alter",
+    state: { ok: "OK", partial: "Teilweise fehlgeschlagen", failed: "Fehlgeschlagen", stale: "Veraltet", missing: "Kein Backup", running: "Läuft" },
   },
   vuln: {
     kicker: "Sicherheit", title: "Schwachstellen", hint: "Bekannte Schwachstellen (CVEs) deiner Systeme und Applikationen – aus Wazuh (Hosts) und dem Trivy Operator (Container).",

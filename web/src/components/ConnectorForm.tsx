@@ -10,7 +10,7 @@ export const SCHEMA: Record<string, { secrets: string[]; options: string[] }> = 
   vcenter: { secrets: ["username", "password"], options: ["vrf_id"] },
   checkmk: { secrets: ["username", "secret"], options: ["vrf_id"] },
   wazuh: { secrets: ["username", "password", "indexer_username", "indexer_password"], options: ["vrf_id", "indexer_url", "dashboard_url"] },
-  rancher: { secrets: ["token"], options: ["vrf_id", "clusters", "exclude_namespaces"] },
+  rancher: { secrets: ["token"], options: ["vrf_id", "clusters", "exclude_namespaces", "backup_check", "backup_max_age_hours"] },
 };
 // Example base URLs – the most common mistake is the Wazuh dashboard instead of its API.
 const URL_EXAMPLE: Record<string, string> = {

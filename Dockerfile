@@ -1,8 +1,10 @@
 # syntax=docker/dockerfile:1
 # Netventory – multi-stage build: web (Vite) → Go binary (static, embeds the SPA) → distroless.
 # Base images are pinned by digest; Renovate keeps them current.
+# Build stages run natively on the build host ($BUILDPLATFORM): the SPA is platform-independent
+# and Go cross-compiles, so multi-arch builds need no emulation.
 
-FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS web
 WORKDIR /src/web
 RUN npm install --global --ignore-scripts --no-fund --no-audit pnpm@12.25.1
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml web/.npmrc ./
@@ -10,7 +12,7 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY web/ ./
 RUN pnpm run build
 
-FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go
 WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local
 COPY go.mod go.sum ./
@@ -20,9 +22,10 @@ COPY internal ./internal
 COPY web/embed.go ./web/embed.go
 COPY --from=web /src/web/dist ./web/dist
 ARG VERSION=dev
+ARG TARGETOS=linux TARGETARCH
 RUN go vet ./... \
  && go test ./... \
- && go build -trimpath -buildvcs=false -ldflags="-s -w -X main.version=${VERSION}" -o /out/netventory ./cmd/netventory
+ && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -buildvcs=false -ldflags="-s -w -X main.version=${VERSION}" -o /out/netventory ./cmd/netventory
 
 # Runtime: no shell, no package manager, non-root (65532).
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5

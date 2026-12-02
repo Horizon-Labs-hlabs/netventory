@@ -93,6 +93,7 @@ export interface Prefix {
 export interface AssetDetail {
   asset: Asset; interfaces: Iface[]; ips: IP[]; relations: Relation[]; records: SourceRecord[];
   subnets: { ip: string; prefix: Prefix | null }[]; merge_candidates: number;
+  hidden_ips: { network: string; created_by: string; created_at: string }[];
 }
 export interface Site { id: string; parent_id: string | null; name: string; kind: string; description: string; assets: number; prefixes: number }
 export interface VLAN { id: string; vid: number; name: string; site_id: string | null; site_name: string | null; description: string; prefixes: number }

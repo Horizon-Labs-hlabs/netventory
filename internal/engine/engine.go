@@ -414,10 +414,14 @@ func syncNetwork(ctx context.Context, tx pgx.Tx, recordID, assetID string, r con
 	if _, err := tx.Exec(ctx, `DELETE FROM interfaces WHERE source_record_id=$1`, recordID); err != nil {
 		return err
 	}
+	hidden, err := hiddenNetworks(ctx, tx, assetID)
+	if err != nil {
+		return err
+	}
 	seen := map[string]bool{}
 	addIP := func(ip string, ifID *string) error {
 		a := normalizeAddr(ip)
-		if a == "" || seen[a] {
+		if a == "" || seen[a] || isHidden(hidden, a) {
 			return nil
 		}
 		seen[a] = true
@@ -446,7 +450,52 @@ func syncNetwork(ctx context.Context, tx pgx.Tx, recordID, assetID string, r con
 			return err
 		}
 	}
-	return nil
+	return ApplyPrimary(ctx, tx, assetID)
+}
+
+// ApplyPrimary marks the asset's chosen primary address (assets.primary_address)
+// as the only primary one. Without a choice, existing flags stay untouched.
+func ApplyPrimary(ctx context.Context, tx pgx.Tx, assetID string) error {
+	_, err := tx.Exec(ctx, `UPDATE ip_addresses i SET is_primary = (host(i.address) = host(a.primary_address))
+		FROM assets a WHERE a.id=$1 AND i.asset_id=a.id AND a.primary_address IS NOT NULL
+		AND i.is_primary IS DISTINCT FROM (host(i.address) = host(a.primary_address))`, assetID)
+	return err
+}
+
+func hiddenNetworks(ctx context.Context, tx pgx.Tx, assetID string) ([]netip.Prefix, error) {
+	rows, err := tx.Query(ctx, `SELECT network::text FROM asset_hidden_ips WHERE asset_id=$1`, assetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []netip.Prefix
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, err
+		}
+		if p, err := netip.ParsePrefix(s); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out, rows.Err()
+}
+
+func isHidden(hidden []netip.Prefix, addr string) bool {
+	if i := strings.IndexByte(addr, '/'); i >= 0 {
+		addr = addr[:i]
+	}
+	a, err := netip.ParseAddr(addr)
+	if err != nil {
+		return false
+	}
+	a = a.Unmap()
+	for _, p := range hidden {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
 }
 
 // normalizeAddr returns a host address without mask, or "" if not useful.

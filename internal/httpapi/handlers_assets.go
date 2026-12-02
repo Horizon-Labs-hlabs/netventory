@@ -270,10 +270,14 @@ func (s *Server) getAsset(w http.ResponseWriter, r *http.Request) error {
 		}
 		subnets = append(subnets, subnet{IP: ip.Address, Prefix: best})
 	}
+	hidden, err := list[hiddenIPRow](ctx, s.db, `SELECT network::text, created_by, created_at FROM asset_hidden_ips WHERE asset_id=$1 ORDER BY network`, id)
+	if err != nil {
+		return err
+	}
 	var openCandidates int
 	_ = s.db.QueryRow(ctx, `SELECT count(*) FROM merge_candidates WHERE status='open' AND (asset_a=$1 OR asset_b=$1)`, id).Scan(&openCandidates)
 	writeJSON(w, 200, map[string]any{"asset": a, "interfaces": ifaces, "ips": ips, "relations": rels, "records": recs,
-		"subnets": orEmpty(subnets), "merge_candidates": openCandidates})
+		"subnets": orEmpty(subnets), "merge_candidates": openCandidates, "hidden_ips": hidden})
 	return nil
 }
 
@@ -691,6 +695,11 @@ func (s *Server) createIP(w http.ResponseWriter, r *http.Request) error {
 		in.Status, truncate(in.DNSName, 253), in.IsPrimary, in.Description).Scan(&id); err != nil {
 		return err
 	}
+	if in.IsPrimary && in.AssetID != nil {
+		if _, err := tx.Exec(ctx, `UPDATE assets SET primary_address=$2::inet, updated_at=now() WHERE id=$1`, *in.AssetID, addr.String()); err != nil {
+			return err
+		}
+	}
 	ent, eid := "ip", id
 	if in.AssetID != nil {
 		ent, eid = "asset", *in.AssetID
@@ -733,6 +742,15 @@ func (s *Server) updateIP(w http.ResponseWriter, r *http.Request) error {
 	if _, err := tx.Exec(ctx, `UPDATE ip_addresses SET status=COALESCE($2,status), dns_name=COALESCE($3,dns_name), is_primary=COALESCE($4,is_primary),
 		description=COALESCE($5,description), updated_at=now() WHERE id=$1`, id, in.Status, in.DNSName, in.IsPrimary, in.Description); err != nil {
 		return err
+	}
+	if in.IsPrimary != nil && assetID != nil {
+		q := `UPDATE assets SET primary_address=$2::inet, updated_at=now() WHERE id=$1`
+		if !*in.IsPrimary {
+			q = `UPDATE assets SET primary_address=NULL, updated_at=now() WHERE id=$1 AND host(primary_address)=$2`
+		}
+		if _, err := tx.Exec(ctx, q, *assetID, addr); err != nil {
+			return err
+		}
 	}
 	ent, eid := "ip", id
 	if assetID != nil {
@@ -958,5 +976,104 @@ func (s *Server) splitRecord(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	writeJSON(w, 200, map[string]string{"asset_id": id})
+	return nil
+}
+
+type hiddenIPRow struct {
+	Network   string    `json:"network" db:"network"`
+	CreatedBy string    `json:"created_by" db:"created_by"`
+	CreatedAt time.Time `json:"created_at" db:"created_at"`
+}
+
+// parseHiddenNetwork accepts an address ("172.17.0.5") or a network
+// ("172.17.0.0/16") and returns it as a canonical prefix.
+func parseHiddenNetwork(v string) (netip.Prefix, error) {
+	v = strings.TrimSpace(v)
+	if p, err := netip.ParsePrefix(v); err == nil {
+		return p.Masked(), nil
+	}
+	a, err := netip.ParseAddr(v)
+	if err != nil {
+		return netip.Prefix{}, errBad("invalid_network", "expected an IP address or a network in CIDR notation")
+	}
+	a = a.Unmap()
+	return netip.PrefixFrom(a, a.BitLen()), nil
+}
+
+// POST /api/assets/{id}/hidden-ips {"network": "172.17.0.5" | "172.17.0.0/16"}
+// Hides addresses on this asset: data-source addresses inside the network are
+// removed now and skipped by future syncs. Manually assigned addresses stay.
+func (s *Server) hideIP(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Network string `json:"network"`
+	}
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	p, err := parseHiddenNetwork(in.Network)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	id := r.PathValue("id")
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var name string
+	if err := tx.QueryRow(ctx, `SELECT name FROM assets WHERE id=$1 FOR UPDATE`, id).Scan(&name); err != nil {
+		return err
+	}
+	a := actor(r)
+	if _, err := tx.Exec(ctx, `INSERT INTO asset_hidden_ips(asset_id, network, created_by) VALUES ($1,$2::cidr,$3) ON CONFLICT DO NOTHING`,
+		id, p.String(), a.Username); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `DELETE FROM ip_addresses WHERE asset_id=$1 AND source_record_id IS NOT NULL AND address <<= $2::cidr`, id, p.String())
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE assets SET primary_address=NULL WHERE id=$1 AND primary_address <<= $2::cidr`, id, p.String()); err != nil {
+		return err
+	}
+	audit.Log(ctx, tx, a, "ip.hidden", "asset", id, name, map[string]any{"network": p.String(), "removed": tag.RowsAffected()})
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"network": p.String(), "removed": tag.RowsAffected()})
+	return nil
+}
+
+// DELETE /api/assets/{id}/hidden-ips?network=172.17.0.0/16
+// The addresses come back with the next inventory sync of their data source.
+func (s *Server) unhideIP(w http.ResponseWriter, r *http.Request) error {
+	p, err := parseHiddenNetwork(r.URL.Query().Get("network"))
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	id := r.PathValue("id")
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var name string
+	if err := tx.QueryRow(ctx, `SELECT name FROM assets WHERE id=$1`, id).Scan(&name); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `DELETE FROM asset_hidden_ips WHERE asset_id=$1 AND network=$2::cidr`, id, p.String())
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errNotFound()
+	}
+	audit.Log(ctx, tx, actor(r), "ip.unhidden", "asset", id, name, map[string]any{"network": p.String()})
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]string{"status": "ok"})
 	return nil
 }

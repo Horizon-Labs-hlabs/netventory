@@ -2,8 +2,8 @@ import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Combine, GitBranch, Lock, Pencil, Plus, Scissors, Trash2, Zap } from "lucide-react";
-import { RELATION_TYPES, del, get, post, type Asset, type AssetDetail, type AuditEntry, type Health, type Prefix, type SourceRecord } from "../lib/api";
+import { ArrowLeft, Combine, Eye, EyeOff, GitBranch, Lock, Pencil, Plus, Scissors, Star, Trash2, Zap } from "lucide-react";
+import { RELATION_TYPES, del, get, patch, post, type Asset, type AssetDetail, type AuditEntry, type Health, type Prefix, type SourceRecord } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ago, cx, errMsg, fmtDate } from "../lib/util";
 import { AssetForm } from "../components/AssetForm";
@@ -180,10 +180,18 @@ function NetworkTab({ d, onRefresh }: { d: AssetDetail; onRefresh: () => void })
   const [ifOpen, setIfOpen] = useState(false);
   const confirm = useConfirm();
   const subnetOf = new Map(d.subnets.map((s) => [s.ip, s.prefix]));
+  const [hideAddr, setHideAddr] = useState<string | null>(null);
   const delIP = async (id: string) => {
     if (!(await confirm.ask(t("common.confirmDelete")))) return;
     try { await del(`/ips/${id}`); onRefresh(); } catch (e) { toast.err(errMsg(e)); }
   };
+  const makePrimary = async (id: string) => {
+    try { await patch(`/ips/${id}`, { is_primary: true }); toast.ok(t("asset.primarySet")); onRefresh(); } catch (e) { toast.err(errMsg(e)); }
+  };
+  const unhide = async (network: string) => {
+    try { await del(`/assets/${d.asset.id}/hidden-ips?network=${encodeURIComponent(network)}`); onRefresh(); } catch (e) { toast.err(errMsg(e)); }
+  };
+  const iconBtn = "rounded p-1 text-fg-soft hover:bg-soft";
   return (
     <div className="grid gap-5">
       <Card title={t("asset.addresses")} pad={false} actions={can("editor") && <Button size="sm" icon={<Plus size={13} />} onClick={() => setIpOpen(true)}>{t("asset.assignIP")}</Button>}>
@@ -206,7 +214,14 @@ function NetworkTab({ d, onRefresh }: { d: AssetDetail; onRefresh: () => void })
                     <td className="text-[12.5px]">{ip.dns_name || "–"}</td>
                     <td><Badge>{t(`ipam.ipStatus.${ip.status}`)}</Badge></td>
                     <td>{ip.source ? <SourceChip kind={ip.source} /> : <span className="text-[12px] text-fg-soft">{t("rel.manual")}</span>}</td>
-                    <td className="text-right">{can("editor") && !ip.source && <button className="text-fg-soft hover:text-crit" onClick={() => delIP(ip.id)}><Trash2 size={14} /></button>}</td>
+                    <td className="whitespace-nowrap text-right">{can("editor") && (
+                      <div className="inline-flex items-center gap-1">
+                        {!ip.is_primary && <button className={cx(iconBtn, "hover:text-brand")} title={t("asset.makePrimary")} aria-label={t("asset.makePrimary")} onClick={() => makePrimary(ip.id)}><Star size={14} /></button>}
+                        {ip.source
+                          ? <button className={cx(iconBtn, "hover:text-fg")} title={t("asset.hideIP")} aria-label={t("asset.hideIP")} onClick={() => setHideAddr(ip.address)}><EyeOff size={14} /></button>
+                          : <button className={cx(iconBtn, "hover:text-crit")} title={t("common.delete")} aria-label={t("common.delete")} onClick={() => delIP(ip.id)}><Trash2 size={14} /></button>}
+                      </div>
+                    )}</td>
                   </tr>
                 );
               })}
@@ -214,6 +229,22 @@ function NetworkTab({ d, onRefresh }: { d: AssetDetail; onRefresh: () => void })
           </table>
         )}
       </Card>
+      {d.hidden_ips.length > 0 && (
+        <Card title={t("asset.hidden")} pad={false}>
+          <p className="m-0 border-b border-line px-5 py-2.5 text-[12.5px] text-fg-soft">{t("asset.hiddenHint")}</p>
+          <table className="data">
+            <tbody>
+              {d.hidden_ips.map((h) => (
+                <tr key={h.network}>
+                  <td className="font-mono text-[12.5px]">{h.network}</td>
+                  <td className="text-[12.5px] text-fg-soft">{h.created_by} · {ago(h.created_at)}</td>
+                  <td className="text-right">{can("editor") && <Button size="sm" variant="ghost" icon={<Eye size={13} />} onClick={() => unhide(h.network)}>{t("asset.unhide")}</Button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
       <Card title={t("asset.interfaces")} pad={false} actions={can("editor") && <Button size="sm" icon={<Plus size={13} />} onClick={() => setIfOpen(true)}>{t("asset.addInterface")}</Button>}>
         {d.interfaces.length === 0 ? <Empty>{t("common.noData")}</Empty> : (
           <table className="data">
@@ -236,8 +267,50 @@ function NetworkTab({ d, onRefresh }: { d: AssetDetail; onRefresh: () => void })
       </Card>
       <AssignIP open={ipOpen} onClose={() => setIpOpen(false)} asset={d.asset} interfaces={d.interfaces} onDone={onRefresh} />
       <AddInterface open={ifOpen} onClose={() => setIfOpen(false)} assetId={d.asset.id} onDone={onRefresh} />
+      <HideIP address={hideAddr} assetId={d.asset.id} onClose={() => setHideAddr(null)} onDone={onRefresh} />
       {confirm.node}
     </div>
+  );
+}
+
+// Suggested ranges for hiding: the address itself and its typical enclosing networks.
+function hideRanges(addr: string): string[] {
+  if (addr.includes(":")) return [`${addr}/128`, `${addr}/64`];
+  const o = addr.split(".");
+  return [`${addr}/32`, `${o[0]}.${o[1]}.${o[2]}.0/24`, `${o[0]}.${o[1]}.0.0/16`];
+}
+
+function HideIP({ address, assetId, onClose, onDone }: { address: string | null; assetId: string; onClose: () => void; onDone: () => void }) {
+  const { t } = useTranslation();
+  const [net, setNet] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [prev, setPrev] = useState<string | null>(null);
+  if (address !== prev) { setPrev(address); setNet(address ? `${address}${address.includes(":") ? "/128" : "/32"}` : ""); }
+  const submit = async () => {
+    setBusy(true);
+    try {
+      const r = await post<{ removed: number }>(`/assets/${assetId}/hidden-ips`, { network: net });
+      toast.ok(t("asset.hideDone", { n: r.removed })); onDone(); onClose();
+    } catch (e) { toast.err(errMsg(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Modal open={address !== null} onClose={onClose} title={t("asset.hideTitle")}
+      footer={<><Button variant="ghost" onClick={onClose}>{t("common.cancel")}</Button><Button variant="primary" icon={<EyeOff size={14} />} disabled={!net || busy} onClick={submit}>{t("asset.hideIP")}</Button></>}>
+      <div className="grid gap-3">
+        <p className="m-0 text-[13px] text-fg-soft">{t("asset.hideHint")}</p>
+        <Field label={t("asset.hideRange")}>
+          <input className="input font-mono" value={net} onChange={(e) => setNet(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && net) submit(); }} />
+        </Field>
+        {address && (
+          <div className="flex flex-wrap gap-2">
+            {hideRanges(address).map((r) => (
+              <button key={r} type="button" onClick={() => setNet(r)}
+                className={cx("rounded-md border px-2 py-1 font-mono text-[12px]", net === r ? "border-brand bg-brand/8 text-brand" : "border-line text-fg-soft hover:border-brand/50")}>{r}</button>
+            ))}
+          </div>
+        )}
+      </div>
+    </Modal>
   );
 }
 

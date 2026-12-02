@@ -36,6 +36,8 @@ func (e *Engine) Merge(ctx context.Context, a audit.Actor, targetID, sourceID st
 		`UPDATE source_records SET asset_id=$1, manual_link=true, link_reason='manual_merge' WHERE asset_id=$2`,
 		`UPDATE interfaces SET asset_id=$1 WHERE asset_id=$2`,
 		`UPDATE ip_addresses SET asset_id=$1 WHERE asset_id=$2`,
+		`INSERT INTO asset_hidden_ips(asset_id, network, created_by, created_at)
+			SELECT $1, network, created_by, created_at FROM asset_hidden_ips WHERE asset_id=$2 ON CONFLICT DO NOTHING`,
 		`INSERT INTO relations(source_asset_id, target_asset_id, type, description, origin)
 			SELECT $1, target_asset_id, type, description, origin FROM relations WHERE source_asset_id=$2 AND target_asset_id<>$1
 			ON CONFLICT DO NOTHING`,
@@ -51,6 +53,7 @@ func (e *Engine) Merge(ctx context.Context, a audit.Actor, targetID, sourceID st
 			purchase_date = COALESCE(t.purchase_date, s.purchase_date),
 			warranty_end = COALESCE(t.warranty_end, s.warranty_end),
 			eol_date = COALESCE(t.eol_date, s.eol_date),
+			primary_address = COALESCE(t.primary_address, s.primary_address),
 			locked_fields = ARRAY(SELECT DISTINCT unnest(t.locked_fields || s.locked_fields)),
 			criticality = (ARRAY['low','medium','high','critical'])[GREATEST(array_position(ARRAY['low','medium','high','critical'], t.criticality), array_position(ARRAY['low','medium','high','critical'], s.criticality))],
 			updated_at = now()

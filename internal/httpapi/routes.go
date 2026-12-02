@@ -53,6 +53,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	h("GET /api/assets/{id}/impact", roleViewer, s.assetImpact)
 	h("POST /api/assets/{id}/interfaces", roleEditor, s.createInterface)
 	h("POST /api/assets/{id}/ips", roleEditor, s.createIP)
+	h("POST /api/assets/{id}/hidden-ips", roleEditor, s.hideIP)
+	h("DELETE /api/assets/{id}/hidden-ips", roleEditor, s.unhideIP)
 	h("DELETE /api/interfaces/{id}", roleEditor, s.deleteInterface)
 	h("POST /api/relations", roleEditor, s.createRelation)
 	h("DELETE /api/relations/{id}", roleEditor, s.deleteRelation)

@@ -1,0 +1,214 @@
+// Package connector defines the data-source contract and shared, hardened
+// HTTP plumbing. Connectors only ever read from the remote systems.
+package connector
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// Record is one system as seen by one source, normalised.
+type Record struct {
+	ExternalID string            `json:"external_id"`
+	Type       string            `json:"type"`
+	Name       string            `json:"name"`
+	Hostname   string            `json:"hostname,omitempty"`
+	FQDN       string            `json:"fqdn,omitempty"`
+	Vendor     string            `json:"vendor,omitempty"`
+	Model      string            `json:"model,omitempty"`
+	Serial     string            `json:"serial,omitempty"`
+	BIOSUUID   string            `json:"bios_uuid,omitempty"`
+	OS         string            `json:"os,omitempty"`
+	OSVersion  string            `json:"os_version,omitempty"`
+	Interfaces []Interface       `json:"interfaces,omitempty"`
+	IPs        []string          `json:"ips,omitempty"`
+	Relations  []RelationRef     `json:"relations,omitempty"`
+	Attributes map[string]string `json:"attributes,omitempty"`
+	Labels     []string          `json:"labels,omitempty"`
+	URL        string            `json:"url,omitempty"`
+}
+
+type Interface struct {
+	Name string   `json:"name"`
+	MAC  string   `json:"mac,omitempty"`
+	IPs  []string `json:"ips,omitempty"`
+}
+
+// RelationRef points at another record of the same source: this record
+// depends on the target (e.g. VM runs_on host).
+type RelationRef struct {
+	Type             string `json:"type"`
+	TargetExternalID string `json:"target"`
+}
+
+// Status is the current health of one record.
+type Status struct {
+	ExternalID string         `json:"external_id"`
+	State      string         `json:"state"` // ok | warn | crit | unknown | off
+	Summary    string         `json:"summary"`
+	Details    map[string]any `json:"details,omitempty"`
+}
+
+type TestResult struct {
+	Version  string   `json:"version"`
+	Message  string   `json:"message"`
+	Warnings []string `json:"warnings"`
+}
+
+type Connector interface {
+	Test(ctx context.Context) (*TestResult, error)
+	Inventory(ctx context.Context) ([]Record, error)
+	Status(ctx context.Context) ([]Status, error)
+}
+
+// Config is what the engine hands to a connector. Secret values are
+// decrypted only in memory for the duration of a run.
+type Config struct {
+	BaseURL   string
+	VerifyTLS bool
+	CAPEM     string
+	Options   map[string]string
+	Secret    map[string]string
+}
+
+type Factory func(Config) (Connector, error)
+
+var registry = map[string]Factory{}
+
+func Register(kind string, f Factory) { registry[kind] = f }
+
+func New(kind string, cfg Config) (Connector, error) {
+	f, ok := registry[kind]
+	if !ok {
+		return nil, fmt.Errorf("unknown connector kind %q", kind)
+	}
+	if _, err := ParseBaseURL(cfg.BaseURL); err != nil {
+		return nil, err
+	}
+	return f(cfg)
+}
+
+func ParseBaseURL(s string) (*url.URL, error) {
+	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(s), "/"))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
+		return nil, errors.New("base URL must be http(s)://host[:port][/path] without credentials")
+	}
+	return u, nil
+}
+
+// HTTPClient builds a client with TLS verification (optionally a custom CA),
+// strict timeouts and redirects disabled (no credential leaks to other hosts).
+func HTTPClient(cfg Config) (*http.Client, error) {
+	tc := &tls.Config{MinVersion: tls.VersionTLS12}
+	if cfg.CAPEM != "" {
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM([]byte(cfg.CAPEM)) {
+			return nil, errors.New("CA certificate could not be parsed")
+		}
+		tc.RootCAs = pool
+	}
+	if !cfg.VerifyTLS {
+		tc.InsecureSkipVerify = true //nolint:gosec // explicit, per-connector admin opt-out, shown as warning in UI
+	}
+	tr := &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		TLSClientConfig:       tc,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 60 * time.Second,
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       60 * time.Second,
+	}
+	return &http.Client{
+		Transport:     tr,
+		Timeout:       120 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}, nil
+}
+
+const maxBody = 64 << 20 // 64 MiB per response
+
+// HTTPError carries the status code so callers can treat 403/404 as "optional data missing".
+type HTTPError struct {
+	Code int
+	Body string
+}
+
+func (e *HTTPError) Error() string { return fmt.Sprintf("HTTP %d: %s", e.Code, e.Body) }
+
+func IsStatus(err error, codes ...int) bool {
+	var he *HTTPError
+	if errors.As(err, &he) {
+		for _, c := range codes {
+			if he.Code == c {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// DoJSON executes req and decodes a JSON response into out.
+func DoJSON(c *http.Client, req *http.Request, out any) error {
+	req.Header.Set("Accept", "application/json")
+	resp, err := c.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	body := io.LimitReader(resp.Body, maxBody)
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		b, _ := io.ReadAll(io.LimitReader(body, 512))
+		return &HTTPError{Code: resp.StatusCode, Body: strings.TrimSpace(string(b))}
+	}
+	if out == nil {
+		_, _ = io.Copy(io.Discard, body)
+		return nil
+	}
+	return json.NewDecoder(body).Decode(out)
+}
+
+// Parallel runs fn for every item with at most n concurrent workers.
+func Parallel[T any](ctx context.Context, items []T, n int, fn func(context.Context, T)) {
+	sem := make(chan struct{}, n)
+	done := make(chan struct{})
+	pending := len(items)
+	if pending == 0 {
+		return
+	}
+	for _, it := range items {
+		select {
+		case <-ctx.Done():
+			return
+		case sem <- struct{}{}:
+		}
+		go func(it T) {
+			defer func() { <-sem; done <- struct{}{} }()
+			fn(ctx, it)
+		}(it)
+	}
+	for range items {
+		<-done
+	}
+}
+
+// CleanIPs drops loopback, link-local and unspecified addresses and
+// returns "addr/bits" or plain "addr" strings untouched otherwise.
+func UsefulIP(s string) bool {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '/'); i >= 0 {
+		s = s[:i]
+	}
+	ip := net.ParseIP(s)
+	return ip != nil && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !ip.IsUnspecified() && !ip.IsMulticast()
+}

@@ -1,0 +1,118 @@
+// Thin, typed fetch wrapper. Same-origin only; the session cookie is HttpOnly.
+
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, message: string) {
+    super(message);
+  }
+}
+
+type Opts = { method?: string; body?: unknown; raw?: BodyInit; contentType?: string; signal?: AbortSignal };
+
+let onUnauthorized: () => void = () => {};
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn;
+}
+
+export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  let body: BodyInit | undefined;
+  if (opts.raw !== undefined) {
+    body = opts.raw;
+    headers["Content-Type"] = opts.contentType ?? "text/csv";
+  } else if (opts.body !== undefined) {
+    body = JSON.stringify(opts.body);
+    headers["Content-Type"] = "application/json";
+  }
+  const res = await fetch("/api" + path, {
+    method: opts.method ?? (body ? "POST" : "GET"),
+    headers,
+    body,
+    credentials: "same-origin",
+    signal: opts.signal,
+  });
+  if (res.status === 204) return undefined as T;
+  const ct = res.headers.get("Content-Type") ?? "";
+  const data = ct.includes("application/json") ? await res.json() : await res.text();
+  if (!res.ok) {
+    const code = typeof data === "object" && data ? (data as { error?: string }).error ?? "error" : "error";
+    const msg = typeof data === "object" && data ? (data as { message?: string }).message ?? res.statusText : res.statusText;
+    if (res.status === 401 && code === "unauthenticated" && !path.startsWith("/auth/")) onUnauthorized();
+    throw new ApiError(res.status, code, msg);
+  }
+  return data as T;
+}
+
+export const get = <T>(p: string) => api<T>(p);
+export const post = <T>(p: string, body?: unknown) => api<T>(p, { method: "POST", body: body ?? {} });
+export const put = <T>(p: string, body: unknown) => api<T>(p, { method: "PUT", body });
+export const patch = <T>(p: string, body: unknown) => api<T>(p, { method: "PATCH", body });
+export const del = (p: string) => api<void>(p, { method: "DELETE" });
+
+// ---------------------------------------------------------------- types
+
+export type Role = "admin" | "editor" | "viewer";
+export type Health = "ok" | "warn" | "crit" | "unknown" | "off";
+
+export interface Me {
+  id: string; username: string; display_name: string; role: Role; local: boolean;
+  totp_enabled: boolean; mfa_pending: boolean; must_enroll_totp: boolean;
+}
+
+export interface AuthConfig { local_login: boolean; providers: { id: string; name: string }[] | null; setup_required: boolean }
+
+export interface Asset {
+  id: string; name: string; type: string; status: string; hostname: string; fqdn: string; vendor: string; model: string;
+  serial: string; os: string; os_version: string; site_id: string | null; site_name: string | null; owner: string;
+  criticality: string; tags: string[]; custom: Record<string, string>; notes: string; purchase_date: string | null;
+  warranty_end: string | null; eol_date: string | null; locked_fields: string[]; last_seen_at: string | null;
+  created_at: string; updated_at: string; primary_ip: string | null; health: Health | null; sources: string[];
+}
+
+export interface Iface { id: string; name: string; mac: string | null; description: string; source: string | null }
+export interface IP {
+  id: string; address: string; vrf_id: string | null; asset_id: string | null; asset_name: string | null; asset_type: string | null;
+  interface: string | null; mac: string | null; status: string; dns_name: string; is_primary: boolean; description: string;
+  source: string | null; conflict: boolean;
+}
+export interface Relation {
+  id: string; direction: "in" | "out"; type: string; other_id: string; other_name: string; other_type: string;
+  other_health: Health | null; origin: string; description: string;
+}
+export interface SourceRecord {
+  id: string; connector_id: string; connector_name: string; kind: string; external_id: string; asset_id: string | null;
+  data: Record<string, unknown> & { name?: string; url?: string; attributes?: Record<string, string> };
+  link_reason: string; manual_link: boolean; gone: boolean; first_seen_at: string; last_seen_at: string;
+  status_state: Health | null; status_summary: string; status_details: Record<string, unknown> | null; status_at: string | null;
+}
+export interface Prefix {
+  id: string; cidr: string; vrf_id: string | null; vrf_name: string | null; vlan_id: string | null; vlan_vid: number | null;
+  vlan_name: string | null; site_id: string | null; site_name: string | null; purpose: string; gateway: string | null;
+  status: string; is_pool: boolean; description: string; used: number; parent_id: string; depth: number; children: number;
+  size: string; usable: string; utilization: number;
+}
+export interface AssetDetail {
+  asset: Asset; interfaces: Iface[]; ips: IP[]; relations: Relation[]; records: SourceRecord[];
+  subnets: { ip: string; prefix: Prefix | null }[]; merge_candidates: number;
+}
+export interface Site { id: string; parent_id: string | null; name: string; kind: string; description: string; assets: number; prefixes: number }
+export interface VLAN { id: string; vid: number; name: string; site_id: string | null; site_name: string | null; description: string; prefixes: number }
+export interface VRF { id: string; name: string; rd: string; description: string; prefixes: number }
+export interface Connector {
+  id: string; name: string; kind: string; base_url: string;
+  config: { verify_tls: boolean; ca_pem?: string; options?: Record<string, string> };
+  secret_keys: string[]; has_secret: boolean; enabled: boolean; inventory_interval: number; status_interval: number;
+  last_inventory_at: string | null; last_status_at: string | null; last_error: string; records: number; assets: number; running: boolean;
+}
+export interface AuditEntry {
+  id: number; at: string; username: string; ip: string; action: string; entity_type: string; entity_id: string; summary: string; diff: unknown;
+}
+export interface Settings {
+  local_login_enabled: boolean; enforce_admin_mfa: boolean; stale_days: number; warranty_warn_days: number;
+  utilization_warn: number; field_priorities: Record<string, string[]>;
+}
+
+export const ASSET_TYPES = ["server", "vm", "hypervisor", "client", "switch", "router", "firewall", "access_point", "storage", "printer", "iot", "phone", "container", "cloud_resource", "other"] as const;
+export const ASSET_STATUS = ["planned", "active", "maintenance", "decommissioned"] as const;
+export const CRITICALITY = ["low", "medium", "high", "critical"] as const;
+export const RELATION_TYPES = ["runs_on", "connected_to", "uplink", "depends_on", "member_of", "protected_by"] as const;
+export const PURPOSES = ["", "mgmt", "server", "client", "dmz", "guest", "storage", "voice", "transfer", "iot", "other"] as const;

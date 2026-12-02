@@ -1,0 +1,587 @@
+// Package engine runs data-source syncs and keeps assets consistent with
+// their source records (linking, projection, merge and split).
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/netip"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"netventory/internal/audit"
+	"netventory/internal/connector"
+	"netventory/internal/reconcile"
+	"netventory/internal/secretbox"
+)
+
+type Engine struct {
+	db      *pgxpool.Pool
+	box     *secretbox.Box
+	mu      sync.Mutex
+	running map[string]bool
+}
+
+func New(db *pgxpool.Pool, box *secretbox.Box) *Engine {
+	return &Engine{db: db, box: box, running: map[string]bool{}}
+}
+
+// ConnectorConfig is the non-secret part stored in connectors.config.
+type ConnectorConfig struct {
+	VerifyTLS bool              `json:"verify_tls"`
+	CAPEM     string            `json:"ca_pem,omitempty"`
+	Options   map[string]string `json:"options,omitempty"`
+}
+
+type connRow struct {
+	ID, Name, Kind, BaseURL string
+	Config                  ConnectorConfig
+	Secret                  []byte
+	InvInterval, StInterval int
+	LastInv, LastStatus     *time.Time
+}
+
+func (e *Engine) load(ctx context.Context, id string) (*connRow, connector.Connector, error) {
+	var c connRow
+	var cfg []byte
+	err := e.db.QueryRow(ctx, `SELECT id::text, name, kind, base_url, config, secret, inventory_interval, status_interval, last_inventory_at, last_status_at
+		FROM connectors WHERE id=$1`, id).Scan(&c.ID, &c.Name, &c.Kind, &c.BaseURL, &cfg, &c.Secret, &c.InvInterval, &c.StInterval, &c.LastInv, &c.LastStatus)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := json.Unmarshal(cfg, &c.Config); err != nil {
+		return nil, nil, err
+	}
+	secret := map[string]string{}
+	if c.Secret != nil {
+		plain, err := e.box.Open(c.Secret, "connector:"+c.ID)
+		if err != nil {
+			return nil, nil, fmt.Errorf("cannot decrypt credentials (wrong NV_ENCRYPTION_KEY?): %w", err)
+		}
+		if err := json.Unmarshal(plain, &secret); err != nil {
+			return nil, nil, err
+		}
+	}
+	conn, err := connector.New(c.Kind, connector.Config{BaseURL: c.BaseURL, VerifyTLS: c.Config.VerifyTLS, CAPEM: c.Config.CAPEM, Options: c.Config.Options, Secret: secret})
+	return &c, conn, err
+}
+
+func (e *Engine) Test(ctx context.Context, id string) (*connector.TestResult, error) {
+	_, conn, err := e.load(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return conn.Test(ctx)
+}
+
+func (e *Engine) acquire(key string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.running[key] {
+		return false
+	}
+	e.running[key] = true
+	return true
+}
+
+func (e *Engine) release(key string) {
+	e.mu.Lock()
+	delete(e.running, key)
+	e.mu.Unlock()
+}
+
+func (e *Engine) IsRunning(id string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.running[id+":inventory"] || e.running[id+":status"]
+}
+
+// Trigger starts an inventory (followed by a status run) in the background.
+func (e *Engine) Trigger(id string) bool {
+	if e.IsRunning(id) {
+		return false
+	}
+	go func() {
+		ctx := context.Background()
+		if err := e.RunInventory(ctx, id); err == nil {
+			_ = e.RunStatus(ctx, id)
+		}
+	}()
+	return true
+}
+
+// Start runs the scheduler until ctx is cancelled.
+func (e *Engine) Start(ctx context.Context) {
+	t := time.NewTicker(20 * time.Second)
+	defer t.Stop()
+	for {
+		e.tick(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (e *Engine) tick(ctx context.Context) {
+	rows, err := e.db.Query(ctx, `SELECT id::text,
+		(last_inventory_at IS NULL OR last_inventory_at < now() - make_interval(secs => inventory_interval)),
+		(last_inventory_at IS NOT NULL AND (last_status_at IS NULL OR last_status_at < now() - make_interval(secs => status_interval)))
+		FROM connectors WHERE enabled`)
+	if err != nil {
+		slog.Error("scheduler", "err", err)
+		return
+	}
+	type due struct {
+		id          string
+		inv, status bool
+	}
+	var todo []due
+	for rows.Next() {
+		var d due
+		if rows.Scan(&d.id, &d.inv, &d.status) == nil {
+			todo = append(todo, d)
+		}
+	}
+	rows.Close()
+	for _, d := range todo {
+		d := d
+		if d.inv {
+			go func() {
+				if e.RunInventory(ctx, d.id) == nil {
+					_ = e.RunStatus(ctx, d.id)
+				}
+			}()
+		} else if d.status {
+			go func() { _ = e.RunStatus(ctx, d.id) }()
+		}
+	}
+}
+
+type runStats struct {
+	Records   int `json:"records"`
+	Created   int `json:"created"`
+	Linked    int `json:"linked"`
+	Suggested int `json:"suggested"`
+	Gone      int `json:"gone"`
+	Updated   int `json:"updated"`
+}
+
+func (e *Engine) startRun(ctx context.Context, id, kind string) int64 {
+	var runID int64
+	_ = e.db.QueryRow(ctx, `INSERT INTO connector_runs(connector_id, kind) VALUES ($1,$2) RETURNING id`, id, kind).Scan(&runID)
+	return runID
+}
+
+func (e *Engine) finishRun(ctx context.Context, runID int64, id, kind string, stats any, runErr error) {
+	st, _ := json.Marshal(stats)
+	msg := ""
+	if runErr != nil {
+		msg = truncate(runErr.Error(), 1000)
+	}
+	_, _ = e.db.Exec(ctx, `UPDATE connector_runs SET finished_at=now(), ok=$2, error=$3, stats=$4 WHERE id=$1`, runID, runErr == nil, msg, st)
+	col := "last_inventory_at"
+	if kind == "status" {
+		col = "last_status_at"
+	}
+	_, _ = e.db.Exec(ctx, `UPDATE connectors SET `+col+`=now(), last_error=$2 WHERE id=$1`, id, msg)
+	_, _ = e.db.Exec(ctx, `DELETE FROM connector_runs WHERE connector_id=$1 AND id NOT IN (SELECT id FROM connector_runs WHERE connector_id=$1 ORDER BY id DESC LIMIT 200)`, id)
+}
+
+func truncate(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+var validTypes = []string{"server", "vm", "client", "switch", "router", "firewall", "access_point", "storage", "printer", "iot", "cloud_resource", "hypervisor", "container", "phone", "other"}
+
+// RunInventory fetches all records of a source and reconciles them.
+func (e *Engine) RunInventory(ctx context.Context, id string) (err error) {
+	if !e.acquire(id + ":inventory") {
+		return errors.New("already running")
+	}
+	defer e.release(id + ":inventory")
+	runID := e.startRun(ctx, id, "inventory")
+	stats := &runStats{}
+	defer func() { e.finishRun(ctx, runID, id, "inventory", stats, err) }()
+
+	c, conn, err := e.load(ctx, id)
+	if err != nil {
+		return err
+	}
+	cctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+	defer cancel()
+	recs, err := conn.Inventory(cctx)
+	if err != nil {
+		slog.Warn("inventory failed", "connector", c.Name, "err", err)
+		return err
+	}
+	stats.Records = len(recs)
+	var vrfID *string
+	if v := c.Config.Options["vrf_id"]; v != "" {
+		vrfID = &v
+	}
+
+	tx, err := e.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	type stored struct {
+		id      string
+		assetID *string
+		rec     connector.Record
+	}
+	byExt := map[string]*stored{}
+	ids := make([]string, 0, len(recs))
+	for _, r := range recs {
+		if r.ExternalID == "" || byExt[r.ExternalID] != nil {
+			continue
+		}
+		if !slices.Contains(validTypes, r.Type) {
+			r.Type = "other"
+		}
+		data, _ := json.Marshal(r)
+		st := &stored{rec: r}
+		if err := tx.QueryRow(ctx, `INSERT INTO source_records(connector_id, external_id, data) VALUES ($1,$2,$3)
+			ON CONFLICT (connector_id, external_id) DO UPDATE SET data=EXCLUDED.data, gone=false, last_seen_at=now()
+			RETURNING id::text, asset_id::text`, id, r.ExternalID, data).Scan(&st.id, &st.assetID); err != nil {
+			return err
+		}
+		byExt[r.ExternalID] = st
+		ids = append(ids, st.id)
+	}
+	tag, err := tx.Exec(ctx, `UPDATE source_records SET gone=true, status_state=NULL, status_summary='', status_details=NULL
+		WHERE connector_id=$1 AND NOT gone AND NOT (id::text = ANY($2))`, id, ids)
+	if err != nil {
+		return err
+	}
+	stats.Gone = int(tag.RowsAffected())
+	// Source-owned interfaces/IPs of vanished records disappear with them.
+	if _, err := tx.Exec(ctx, `DELETE FROM interfaces WHERE source_record_id IN (SELECT id FROM source_records WHERE connector_id=$1 AND gone)`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM ip_addresses WHERE source_record_id IN (SELECT id FROM source_records WHERE connector_id=$1 AND gone)`, id); err != nil {
+		return err
+	}
+
+	idx, err := loadIndex(ctx, tx)
+	if err != nil {
+		return err
+	}
+	affected := map[string]bool{}
+	for _, ext := range sortedKeys(byExt) {
+		st := byExt[ext]
+		if st.assetID != nil {
+			affected[*st.assetID] = true
+			continue
+		}
+		ident := reconcile.FromRecord(st.rec, id)
+		best, res, ambiguous := idx.best(ident, id)
+		switch {
+		case best != "" && res.Decision == reconcile.Auto && !ambiguous:
+			reason, _ := json.Marshal(res)
+			if _, err := tx.Exec(ctx, `UPDATE source_records SET asset_id=$2, link_reason=$3 WHERE id=$1`, st.id, best, string(reason)); err != nil {
+				return err
+			}
+			st.assetID = &best
+			idx.add(best, ident)
+			stats.Linked++
+		default:
+			newID, err := createAssetFromRecord(ctx, tx, st.rec)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE source_records SET asset_id=$2, link_reason='new' WHERE id=$1`, st.id, newID); err != nil {
+				return err
+			}
+			st.assetID = &newID
+			idx.add(newID, ident)
+			stats.Created++
+			if best != "" && res.Decision >= reconcile.Suggest {
+				if ok, err := upsertCandidate(ctx, tx, newID, best, res); err != nil {
+					return err
+				} else if ok {
+					stats.Suggested++
+				}
+			}
+		}
+		affected[*st.assetID] = true
+	}
+
+	// Interfaces and IPs owned by each record are replaced wholesale.
+	for _, st := range byExt {
+		if err := syncNetwork(ctx, tx, st.id, *st.assetID, st.rec, vrfID); err != nil {
+			return err
+		}
+	}
+	// Relations reported by this source.
+	keep := []string{}
+	for _, st := range byExt {
+		for _, rel := range st.rec.Relations {
+			t := byExt[rel.TargetExternalID]
+			if t == nil || t.assetID == nil || *t.assetID == *st.assetID {
+				continue
+			}
+			var rid string
+			err := tx.QueryRow(ctx, `INSERT INTO relations(source_asset_id, target_asset_id, type, origin) VALUES ($1,$2,$3,$4)
+				ON CONFLICT (source_asset_id, target_asset_id, type) DO UPDATE SET origin = CASE WHEN relations.origin='manual' THEN 'manual' ELSE EXCLUDED.origin END
+				RETURNING id::text`, *st.assetID, *t.assetID, rel.Type, id).Scan(&rid)
+			if err != nil {
+				return err
+			}
+			keep = append(keep, rid)
+		}
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM relations WHERE origin=$1 AND NOT (id::text = ANY($2))`, id, keep); err != nil {
+		return err
+	}
+	// Assets whose records went away also need a recompute (last_seen).
+	rows, err := tx.Query(ctx, `SELECT DISTINCT asset_id::text FROM source_records WHERE connector_id=$1 AND gone AND asset_id IS NOT NULL`, id)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var a string
+		if rows.Scan(&a) == nil {
+			affected[a] = true
+		}
+	}
+	rows.Close()
+	prio := loadPriorities(ctx, tx)
+	for a := range affected {
+		changed, err := recompute(ctx, tx, a, prio)
+		if err != nil {
+			return err
+		}
+		if changed {
+			stats.Updated++
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	audit.Log(ctx, e.db, audit.System, "connector.inventory", "connector", id, c.Name, stats)
+	if n, err := e.FindDuplicates(ctx); err == nil && n > 0 {
+		stats.Suggested += n
+	}
+	slog.Info("inventory done", "connector", c.Name, "records", stats.Records, "created", stats.Created, "linked", stats.Linked, "suggested", stats.Suggested)
+	return nil
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	k := make([]string, 0, len(m))
+	for x := range m {
+		k = append(k, x)
+	}
+	slices.Sort(k)
+	return k
+}
+
+func createAssetFromRecord(ctx context.Context, tx pgx.Tx, r connector.Record) (string, error) {
+	name := r.Name
+	if name == "" {
+		name = r.Hostname
+	}
+	if name == "" {
+		name = r.ExternalID
+	}
+	var id string
+	err := tx.QueryRow(ctx, `INSERT INTO assets(name, type, hostname, fqdn, vendor, model, serial, os, os_version, last_seen_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now()) RETURNING id::text`,
+		truncate(name, 200), r.Type, r.Hostname, r.FQDN, r.Vendor, r.Model, r.Serial, r.OS, r.OSVersion).Scan(&id)
+	return id, err
+}
+
+func syncNetwork(ctx context.Context, tx pgx.Tx, recordID, assetID string, r connector.Record, vrfID *string) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM ip_addresses WHERE source_record_id=$1`, recordID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM interfaces WHERE source_record_id=$1`, recordID); err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	addIP := func(ip string, ifID *string) error {
+		a := normalizeAddr(ip)
+		if a == "" || seen[a] {
+			return nil
+		}
+		seen[a] = true
+		_, err := tx.Exec(ctx, `INSERT INTO ip_addresses(address, vrf_id, asset_id, interface_id, source_record_id) VALUES ($1::inet,$2,$3,$4,$5)`,
+			a, vrfID, assetID, ifID, recordID)
+		return err
+	}
+	for _, it := range r.Interfaces {
+		var mac *string
+		if m := reconcile.NormalizeMAC(it.MAC, ""); m != "" {
+			mac = &m
+		}
+		var ifID string
+		if err := tx.QueryRow(ctx, `INSERT INTO interfaces(asset_id, name, mac, source_record_id) VALUES ($1,$2,$3::macaddr,$4) RETURNING id::text`,
+			assetID, truncate(it.Name, 100), mac, recordID).Scan(&ifID); err != nil {
+			return err
+		}
+		for _, ip := range it.IPs {
+			if err := addIP(ip, &ifID); err != nil {
+				return err
+			}
+		}
+	}
+	for _, ip := range r.IPs {
+		if err := addIP(ip, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// normalizeAddr returns a host address without mask, or "" if not useful.
+func normalizeAddr(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '/'); i >= 0 {
+		s = s[:i]
+	}
+	if i := strings.IndexByte(s, '%'); i >= 0 { // zone
+		s = s[:i]
+	}
+	a, err := netip.ParseAddr(s)
+	if err != nil || a.IsLoopback() || a.IsLinkLocalUnicast() || a.IsUnspecified() || a.IsMulticast() {
+		return ""
+	}
+	return a.Unmap().String()
+}
+
+func loadPriorities(ctx context.Context, q pgx.Tx) map[string][]string {
+	p := reconcile.DefaultPriorities
+	var raw []byte
+	if q.QueryRow(ctx, `SELECT value FROM settings WHERE key='field_priorities'`).Scan(&raw) == nil {
+		var m map[string][]string
+		if json.Unmarshal(raw, &m) == nil && len(m) > 0 {
+			p = m
+		}
+	}
+	return p
+}
+
+// recompute projects record values into the asset. Returns true if changed.
+func recompute(ctx context.Context, tx pgx.Tx, assetID string, prio map[string][]string) (bool, error) {
+	cur := map[string]string{}
+	var locked []string
+	var name, typ, host, fqdn, vendor, model, serial, os, osv string
+	err := tx.QueryRow(ctx, `SELECT name, type, hostname, fqdn, vendor, model, serial, os, os_version, locked_fields FROM assets WHERE id=$1 FOR UPDATE`, assetID).
+		Scan(&name, &typ, &host, &fqdn, &vendor, &model, &serial, &os, &osv, &locked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	cur["name"], cur["type"], cur["hostname"], cur["fqdn"], cur["vendor"], cur["model"], cur["serial"], cur["os"], cur["os_version"] = name, typ, host, fqdn, vendor, model, serial, os, osv
+	rows, err := tx.Query(ctx, `SELECT c.kind, s.data FROM source_records s JOIN connectors c ON c.id=s.connector_id WHERE s.asset_id=$1 AND NOT s.gone`, assetID)
+	if err != nil {
+		return false, err
+	}
+	var recs []reconcile.SourcedRecord
+	for rows.Next() {
+		var kind string
+		var data []byte
+		if err := rows.Scan(&kind, &data); err != nil {
+			rows.Close()
+			return false, err
+		}
+		var r connector.Record
+		if json.Unmarshal(data, &r) == nil {
+			recs = append(recs, reconcile.SourcedRecord{Kind: kind, Record: r})
+		}
+	}
+	rows.Close()
+	out := reconcile.Project(recs, prio, locked, cur)
+	if !slices.Contains(validTypes, out["type"]) {
+		out["type"] = cur["type"]
+	}
+	changed := false
+	for k, v := range out {
+		if cur[k] != v {
+			changed = true
+		}
+	}
+	_, err = tx.Exec(ctx, `UPDATE assets SET name=$2, type=$3, hostname=$4, fqdn=$5, vendor=$6, model=$7, serial=$8, os=$9, os_version=$10,
+		last_seen_at=(SELECT max(last_seen_at) FROM source_records WHERE asset_id=$1 AND NOT gone),
+		updated_at=CASE WHEN $11 THEN now() ELSE updated_at END WHERE id=$1`,
+		assetID, truncate(out["name"], 200), out["type"], out["hostname"], out["fqdn"], out["vendor"], out["model"], out["serial"], out["os"], out["os_version"], changed)
+	return changed, err
+}
+
+// Recompute is used after manual edits (e.g. unlocking a field).
+func (e *Engine) Recompute(ctx context.Context, assetID string) error {
+	tx, err := e.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := recompute(ctx, tx, assetID, loadPriorities(ctx, tx)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// RunStatus refreshes health information of all records of a source.
+func (e *Engine) RunStatus(ctx context.Context, id string) (err error) {
+	if !e.acquire(id + ":status") {
+		return errors.New("already running")
+	}
+	defer e.release(id + ":status")
+	runID := e.startRun(ctx, id, "status")
+	stats := map[string]int{}
+	defer func() { e.finishRun(ctx, runID, id, "status", stats, err) }()
+	_, conn, err := e.load(ctx, id)
+	if err != nil {
+		return err
+	}
+	cctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	sts, err := conn.Status(cctx)
+	if err != nil {
+		return err
+	}
+	tx, err := e.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	seen := []string{}
+	for _, s := range sts {
+		if !slices.Contains([]string{"ok", "warn", "crit", "unknown", "off"}, s.State) {
+			s.State = "unknown"
+		}
+		d, _ := json.Marshal(s.Details)
+		tag, err := tx.Exec(ctx, `UPDATE source_records SET status_state=$3, status_summary=$4, status_details=$5, status_at=now()
+			WHERE connector_id=$1 AND external_id=$2 AND NOT gone`, id, s.ExternalID, s.State, truncate(s.Summary, 500), d)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() > 0 {
+			seen = append(seen, s.ExternalID)
+			stats[s.State]++
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE source_records SET status_state='unknown', status_summary='no status reported', status_at=now()
+		WHERE connector_id=$1 AND NOT gone AND NOT (external_id = ANY($2))`, id, seen); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}

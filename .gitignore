@@ -1,0 +1,9 @@
+.DS_Store
+/web/node_modules/
+/web/dist/*
+!/web/dist/.gitkeep
+/deploy/secrets/
+*.env
+.env*
+/bin/
+/coverage.out

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", "docker:pinDigests", ":semanticCommits"],
+  "schedule": ["before 6am on monday"],
+  "minimumReleaseAge": "7 days",
+  "vulnerabilityAlerts": { "enabled": true, "schedule": ["at any time"], "minimumReleaseAge": null, "labels": ["security"] },
+  "osvVulnerabilityAlerts": true,
+  "postUpdateOptions": ["gomodTidy"],
+  "packageRules": [
+    { "matchManagers": ["npm"], "groupName": "web dependencies", "matchUpdateTypes": ["minor", "patch"] },
+    { "matchManagers": ["gomod"], "groupName": "go dependencies", "matchUpdateTypes": ["minor", "patch"] },
+    { "matchManagers": ["github-actions"], "groupName": "github actions" },
+    { "matchDatasources": ["docker"], "matchPackageNames": ["postgres"], "allowedVersions": "<19" }
+  ]
+}

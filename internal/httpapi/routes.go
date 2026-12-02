@@ -1,0 +1,112 @@
+package httpapi
+
+import "net/http"
+
+func (s *Server) routes(mux *http.ServeMux) {
+	h := func(pattern string, min role, fn handlerFunc) { s.handle(mux, pattern, min, fn) }
+
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.db.Ping(r.Context()); err != nil {
+			http.Error(w, "db unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.Write([]byte("ok"))
+	})
+
+	// auth (public)
+	h("GET /api/auth/config", rolePublic, s.authConfig)
+	h("POST /api/setup", rolePublic, s.setup)
+	h("POST /api/auth/login", rolePublic, s.login)
+	h("POST /api/auth/totp", rolePublic, s.loginTOTP)
+	h("POST /api/auth/logout", rolePublic, s.logout)
+	h("GET /api/auth/me", rolePublic, s.me)
+	h("GET /api/auth/oidc/{id}/start", rolePublic, s.oidcStart)
+	h("GET /api/auth/oidc/{id}/callback", rolePublic, s.oidcCallback)
+
+	// own account
+	h("POST /api/me/password", roleViewer, s.changePassword)
+	h("POST /api/me/totp/setup", roleViewer, s.totpSetup)
+	h("POST /api/me/totp/enable", roleViewer, s.totpEnable)
+	h("POST /api/me/totp/disable", roleViewer, s.totpDisable)
+	h("POST /api/me/sessions/revoke", roleViewer, s.revokeSessions)
+	h("GET /api/tokens", roleViewer, s.listTokens)
+	h("POST /api/tokens", roleViewer, s.createToken)
+	h("DELETE /api/tokens/{id}", roleViewer, s.deleteToken)
+
+	// overview
+	h("GET /api/search", roleViewer, s.search)
+	h("GET /api/dashboard", roleViewer, s.dashboard)
+	h("GET /api/map", roleViewer, s.topology)
+	h("GET /api/heatmap", roleViewer, s.heatmap)
+
+	// assets
+	h("GET /api/assets", roleViewer, s.listAssets)
+	h("GET /api/assets/export.csv", roleViewer, s.exportAssets)
+	h("POST /api/assets/import", roleEditor, s.importAssets)
+	h("POST /api/assets", roleEditor, s.createAsset)
+	h("POST /api/assets/merge", roleEditor, s.mergeAssets)
+	h("GET /api/assets/{id}", roleViewer, s.getAsset)
+	h("PATCH /api/assets/{id}", roleEditor, s.updateAsset)
+	h("DELETE /api/assets/{id}", roleEditor, s.deleteAsset)
+	h("POST /api/assets/{id}/unlock", roleEditor, s.unlockField)
+	h("GET /api/assets/{id}/history", roleViewer, s.assetHistory)
+	h("GET /api/assets/{id}/impact", roleViewer, s.assetImpact)
+	h("POST /api/assets/{id}/interfaces", roleEditor, s.createInterface)
+	h("POST /api/assets/{id}/ips", roleEditor, s.createIP)
+	h("DELETE /api/interfaces/{id}", roleEditor, s.deleteInterface)
+	h("POST /api/relations", roleEditor, s.createRelation)
+	h("DELETE /api/relations/{id}", roleEditor, s.deleteRelation)
+	h("POST /api/records/{id}/split", roleEditor, s.splitRecord)
+	h("GET /api/merge-candidates", roleViewer, s.listCandidates)
+	h("POST /api/merge-candidates/{id}", roleEditor, s.decideCandidate)
+
+	// IPAM
+	h("GET /api/sites", roleViewer, s.listSites)
+	h("POST /api/sites", roleEditor, s.saveSite)
+	h("PUT /api/sites/{id}", roleEditor, s.saveSite)
+	h("DELETE /api/sites/{id}", roleEditor, s.deleteRow("sites", "site"))
+	h("GET /api/vrfs", roleViewer, s.listVRFs)
+	h("POST /api/vrfs", roleEditor, s.saveVRF)
+	h("PUT /api/vrfs/{id}", roleEditor, s.saveVRF)
+	h("DELETE /api/vrfs/{id}", roleEditor, s.deleteRow("vrfs", "vrf"))
+	h("GET /api/vlans", roleViewer, s.listVLANs)
+	h("POST /api/vlans", roleEditor, s.saveVLAN)
+	h("PUT /api/vlans/{id}", roleEditor, s.saveVLAN)
+	h("DELETE /api/vlans/{id}", roleEditor, s.deleteRow("vlans", "vlan"))
+	h("GET /api/prefixes", roleViewer, s.listPrefixes)
+	h("POST /api/prefixes", roleEditor, s.savePrefix)
+	h("POST /api/prefixes/import", roleEditor, s.importPrefixes)
+	h("GET /api/prefixes/{id}", roleViewer, s.getPrefix)
+	h("PUT /api/prefixes/{id}", roleEditor, s.savePrefix)
+	h("DELETE /api/prefixes/{id}", roleEditor, s.deleteRow("prefixes", "prefix"))
+	h("POST /api/prefixes/{id}/next-free", roleViewer, s.nextFree)
+	h("POST /api/prefixes/{id}/ranges", roleEditor, s.saveRange)
+	h("DELETE /api/ranges/{id}", roleEditor, s.deleteRow("ip_ranges", "range"))
+	h("GET /api/ips", roleViewer, s.listIPs)
+	h("POST /api/ips", roleEditor, s.createIP)
+	h("PATCH /api/ips/{id}", roleEditor, s.updateIP)
+	h("DELETE /api/ips/{id}", roleEditor, s.deleteIP)
+
+	// data sources
+	h("GET /api/connectors", roleViewer, s.listConnectors)
+	h("POST /api/connectors", roleAdmin, s.saveConnector)
+	h("GET /api/connectors/{id}", roleViewer, s.getConnector)
+	h("PUT /api/connectors/{id}", roleAdmin, s.saveConnector)
+	h("DELETE /api/connectors/{id}", roleAdmin, s.deleteConnector)
+	h("POST /api/connectors/{id}/test", roleAdmin, s.testConnector)
+	h("POST /api/connectors/{id}/sync", roleEditor, s.syncConnector)
+	h("GET /api/records", roleViewer, s.listRecords)
+
+	// administration
+	h("GET /api/users", roleAdmin, s.listUsers)
+	h("POST /api/users", roleAdmin, s.createUser)
+	h("PATCH /api/users/{id}", roleAdmin, s.updateUser)
+	h("DELETE /api/users/{id}", roleAdmin, s.deleteUser)
+	h("GET /api/oidc-providers", roleAdmin, s.listProviders)
+	h("POST /api/oidc-providers", roleAdmin, s.createProvider)
+	h("PUT /api/oidc-providers/{id}", roleAdmin, s.updateProvider)
+	h("DELETE /api/oidc-providers/{id}", roleAdmin, s.deleteProvider)
+	h("GET /api/settings", roleViewer, s.getSettings)
+	h("PUT /api/settings", roleAdmin, s.putSettings)
+	h("GET /api/audit", roleAdmin, s.listAudit)
+}

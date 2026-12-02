@@ -1,0 +1,120 @@
+@import "tailwindcss";
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-500.css";
+@import "@fontsource/inter/latin-600.css";
+@import "@fontsource/montserrat/latin-600.css";
+@import "@fontsource/montserrat/latin-700.css";
+@import "@fontsource/montserrat/latin-800.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Horizon Labs brand tokens (docs/brandguide.md) + Netventory status palette */
+@theme {
+  --font-head: "Montserrat", "Futura", "Inter", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --color-paper: #fbfaf8;
+  --color-sand: #efece6;
+  --color-sand-2: #e5e1d8;
+  --color-ink: #16211f;
+  --color-ink-soft: #596763;
+  --color-ink-mute: #8a9693;
+  --color-brand: #12a594;
+  --color-brand-deep: #0b7d70;
+  --color-brand-lite: #34d8c4;
+  --color-coral: #ff6a4d;
+  --color-dark-1: #0b1c19;
+  --color-dark-2: #05100e;
+  --color-dark-3: #11302b;
+  --color-dark-line: rgba(238, 244, 242, 0.1);
+  --color-mist: #eef4f2;
+  --color-mist-soft: #9fb8b2;
+  --color-net-blue: #2f7fd8;
+  --color-net-green: #2fb36a;
+
+  --color-ok: #12a594;
+  --color-warn: #e8a317;
+  --color-crit: #ff6a4d;
+  --color-unknown: #9fb8b2;
+  --color-off: #c3bdb1;
+}
+
+:root {
+  --line: rgba(22, 33, 31, 0.14);
+  --surface: #ffffff;
+  --bg: var(--color-paper);
+  --bg-soft: var(--color-sand);
+  --fg: var(--color-ink);
+  --fg-soft: var(--color-ink-soft);
+  color-scheme: light;
+}
+.dark {
+  --line: rgba(238, 244, 242, 0.12);
+  --surface: #0d201c;
+  --bg: var(--color-dark-2);
+  --bg-soft: #0b1c19;
+  --fg: var(--color-mist);
+  --fg-soft: var(--color-mist-soft);
+  color-scheme: dark;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, .font-head { font-family: var(--font-head); letter-spacing: -0.015em; }
+:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; border-radius: 6px; }
+::selection { background: rgba(18, 165, 148, 0.25); }
+
+@utility border-line { border-color: var(--line); }
+@utility bg-surface { background-color: var(--surface); }
+@utility bg-app { background-color: var(--bg); }
+@utility bg-soft { background-color: var(--bg-soft); }
+@utility text-fg { color: var(--fg); }
+@utility text-fg-soft { color: var(--fg-soft); }
+@utility kicker {
+  font-family: var(--font-head); font-weight: 700; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase;
+}
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.input {
+  width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 9px;
+  padding: 8px 11px; color: var(--fg); font-size: 14px; transition: border-color .15s, box-shadow .15s;
+}
+.input:focus { outline: none; border-color: var(--color-brand); box-shadow: 0 0 0 3px rgba(18, 165, 148, .18); }
+.input::placeholder { color: var(--color-ink-mute); }
+select.input { appearance: none; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 16px) 55%, calc(100% - 11px) 55%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 30px; }
+
+table.data { width: 100%; border-collapse: separate; border-spacing: 0; }
+table.data th { font-family: var(--font-head); font-weight: 700; font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--fg-soft); text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; position: sticky; top: 0; background: var(--surface); z-index: 1; }
+table.data td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.data tbody tr { transition: background-color .12s; }
+table.data tbody tr:hover { background: rgba(18, 165, 148, .05); }
+table.data tbody tr:last-child td { border-bottom: 0; }
+
+dialog.modal { border: 0; padding: 0; background: transparent; max-width: min(720px, calc(100vw - 32px)); width: 100%; color: var(--fg); }
+dialog.modal::backdrop { background: rgba(5, 16, 14, .55); backdrop-filter: blur(3px); }
+dialog.modal[open] { animation: pop .16s ease-out; }
+@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+
+.ping { position: relative; }
+.ping::after { content: ""; position: absolute; inset: 0; border-radius: 999px; animation: ping 2s ease-out infinite; }
+.ping-crit::after { box-shadow: 0 0 0 0 rgba(255,106,77,.6); }
+@keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(255,106,77,.55); } 100% { box-shadow: 0 0 0 9px rgba(255,106,77,0); } }
+
+.scroll-thin { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+.__________cytoscape_container { position: relative; }

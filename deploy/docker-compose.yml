@@ -1,0 +1,79 @@
+# Netventory – production-style compose file.
+# 1. ./gen-secrets.sh            (creates ./secrets/db_password and ./secrets/encryption_key)
+# 2. docker compose up -d
+# 3. docker compose logs app | grep setup   → one-time setup token for the first admin
+#
+# Put a TLS-terminating reverse proxy in front (or set NV_TLS_CERT_FILE / NV_TLS_KEY_FILE).
+
+name: netventory
+
+services:
+  db:
+    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    restart: unless-stopped
+    user: "70:70" # postgres user of the alpine image: no root, no capabilities needed
+    environment:
+      POSTGRES_DB: netventory
+      POSTGRES_USER: netventory
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [db_password]
+    volumes:
+      - db:/var/lib/postgresql
+    read_only: true
+    tmpfs:
+      - /var/run/postgresql:uid=70,gid=70,mode=0770
+      - /tmp:uid=70,gid=70
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    shm_size: 128m
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netventory -d netventory"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    image: ${NV_IMAGE:-netventory:latest}
+    build:
+      context: ..
+      args:
+        VERSION: ${NV_VERSION:-dev}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NV_DB_HOST: db
+      NV_DB_PASSWORD_FILE: /run/secrets/db_password
+      NV_ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
+      # External URL – required for OIDC redirect URIs, e.g. https://netventory.example.com
+      NV_BASE_URL: ${NV_BASE_URL:-}
+      # Set to false ONLY for plain-HTTP tests on something other than localhost.
+      NV_COOKIE_SECURE: ${NV_COOKIE_SECURE:-true}
+      # IPs/CIDRs of your reverse proxy, so X-Forwarded-For is trusted.
+      NV_TRUSTED_PROXIES: ${NV_TRUSTED_PROXIES:-}
+    secrets: [db_password, encryption_key]
+    ports:
+      - "${NV_PORT:-127.0.0.1:8080}:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    pids_limit: 256
+    networks: [backend, frontend]
+
+secrets:
+  db_password:
+    file: ./secrets/db_password
+  encryption_key:
+    file: ./secrets/encryption_key
+
+volumes:
+  db:
+
+networks:
+  backend:
+    internal: true # the database is never reachable from outside
+  frontend: {}

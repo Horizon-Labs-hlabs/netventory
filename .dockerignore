@@ -1,0 +1,9 @@
+**/.DS_Store
+.git
+.github
+deploy
+docs
+web/node_modules
+web/dist
+**/*.md
+!web/**/*.md

@@ -1,0 +1,9 @@
+# Supply-chain hardening (see docs/security.md)
+# Only install versions that have been public for 7 days – malicious releases
+# are usually detected and unpublished within hours.
+minimumReleaseAge: 10080
+# Refuse a version whose provenance/trust level is lower than earlier ones.
+trustPolicy: no-downgrade
+# Never run dependency lifecycle scripts.
+strictDepBuilds: true
+onlyBuiltDependencies: []

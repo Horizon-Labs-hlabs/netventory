@@ -13,6 +13,7 @@ import { AssetVulnsTab } from "./Vulnerabilities";
 import {
   Badge, Button, Card, Copy, Empty, ErrorBox, Field, HealthBadge, HealthDot, KV, Modal, PageHeader, SourceChip, Spinner, Tabs, TypeIcon, toast, useConfirm,
 } from "../components/ui";
+import { AssetDnsCard, IpDnsCell } from "../components/DnsLinks";
 
 type Tab = "overview" | "network" | "monitoring" | "vulns" | "relations" | "sources" | "history";
 
@@ -187,6 +188,7 @@ function Overview({ d, onRefresh, goMonitoring }: { d: AssetDetail; onRefresh: (
           </div>
         </Card>
       )}
+      <AssetDnsCard assetId={a.id} className="lg:col-span-3" />
       {a.notes && <Card title={t("asset.notes")} className="lg:col-span-3"><p className="m-0 whitespace-pre-wrap">{a.notes}</p></Card>}
     </div>
   );
@@ -232,7 +234,7 @@ function NetworkTab({ d, onRefresh }: { d: AssetDetail; onRefresh: () => void })
                     <td>{p ? <Link to={`/ipam/prefixes/${p.id}`} className="font-mono text-[12.5px] hover:text-brand">{p.cidr}</Link> : <Badge tone="warn">{t("ipam.issueOrphan")}</Badge>}
                       {p?.vlan_vid != null && <span className="ml-2 text-[12px] text-fg-soft">VLAN {p.vlan_vid}</span>}</td>
                     <td className="text-[12.5px]">{ip.interface ?? "–"}{ip.mac && <div className="font-mono text-[11px] text-fg-soft">{ip.mac}</div>}</td>
-                    <td className="text-[12.5px]">{ip.dns_name || "–"}</td>
+                    <td><IpDnsCell dnsName={ip.dns_name} names={ip.dns_names} /></td>
                     <td><Badge>{t(`ipam.ipStatus.${ip.status}`)}</Badge></td>
                     <td>{ip.source ? <SourceChip kind={ip.source} /> : <span className="text-[12px] text-fg-soft">{t("rel.manual")}</span>}</td>
                     <td className="whitespace-nowrap text-right">{can("editor") && (

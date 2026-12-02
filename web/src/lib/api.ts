@@ -85,7 +85,7 @@ export interface Iface { id: string; name: string; mac: string | null; descripti
 export interface IP {
   id: string; address: string; vrf_id: string | null; asset_id: string | null; asset_name: string | null; asset_type: string | null;
   interface: string | null; mac: string | null; status: string; dns_name: string; is_primary: boolean; description: string;
-  source: string | null; conflict: boolean;
+  source: string | null; conflict: boolean; dns_names: string[] | null;
 }
 export interface Relation {
   id: string; direction: "in" | "out"; type: string; other_id: string; other_name: string; other_type: string;
@@ -130,7 +130,9 @@ export interface DNSRecord {
   source: string | null; description: string; check_port: number | null; created_by: string; last_seen_at: string;
   check_at: string | null; resolve_state: "ok" | "mismatch" | "nxdomain" | "error" | null; resolved: string[]; resolve_error: string;
   service_state: "up" | "warn" | "down" | "skipped" | null; service_port: number | null; service_detail: string; cert_expires: string | null;
-  asset_id: string | null; asset_name: string | null; asset_type: string | null; duplicate: boolean;
+  target_ip: string | null; ip_id: string | null; prefix_id: string | null; prefix_cidr: string | null; manual_asset_id: string | null;
+  asset_id: string | null; asset_name: string | null; asset_type: string | null; asset_link: "manual" | "ip" | "name" | null;
+  app_id: string | null; app_name: string | null; app_link: "manual" | "ingress" | "url" | null; duplicate: boolean;
 }
 
 export const ASSET_TYPES = ["server", "vm", "hypervisor", "client", "switch", "router", "firewall", "access_point", "storage", "printer", "iot", "phone", "container", "cloud_resource", "cluster", "other"] as const;

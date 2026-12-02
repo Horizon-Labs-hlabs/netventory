@@ -9,6 +9,7 @@ import { intToV4, parseCidr, v4ToInt } from "../lib/ip";
 import { cx, errMsg } from "../lib/util";
 import { PrefixForm } from "../components/PrefixForm";
 import { Badge, Button, Card, Copy, ErrorBox, Field, KV, Modal, PageHeader, SourceChip, Spinner, TypeIcon, UtilBar, toast, useConfirm } from "../components/ui";
+import { IpDnsCell } from "../components/DnsLinks";
 import { AssignIP } from "./AssetDetail";
 
 type Range = { id: string; start: string; end: string; kind: string; description: string };
@@ -164,7 +165,7 @@ export function PrefixDetailPage() {
                     <tr key={ip.id}>
                       <td className="font-mono text-[12.5px]"><Copy text={ip.address} />{ip.conflict && <Badge tone="crit" className="ml-2">{t("asset.conflict")}</Badge>}</td>
                       <td>{ip.asset_id ? <Link to={`/assets/${ip.asset_id}`} className="inline-flex items-center gap-2 font-medium hover:text-brand"><TypeIcon type={ip.asset_type ?? "other"} size={14} className="text-fg-soft" />{ip.asset_name}</Link> : <span className="text-fg-soft">{ip.description || "–"}</span>}</td>
-                      <td className="text-[12.5px]">{ip.dns_name || "–"}</td>
+                      <td><IpDnsCell dnsName={ip.dns_name} names={ip.dns_names} /></td>
                       <td><Badge>{t(`ipam.ipStatus.${ip.status}`)}</Badge></td>
                       <td>{ip.source ? <SourceChip kind={ip.source} /> : <span className="text-[12px] text-fg-soft">{t("rel.manual")}</span>}</td>
                     </tr>

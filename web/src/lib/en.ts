@@ -143,6 +143,11 @@ const en: Dict = {
     attr: { cluster: "Cluster", namespace: "Namespace", replicas: "Ready", workloads: "Workloads", images: "Images", hosts: "Hosts" },
   },
   dns: {
+    unlinked: "Not linked", linkCol: "Linked to", noLink: "nothing matched", assetCard: "DNS names",
+    linkAuto: "Automatic", linkManual: "Link to a specific asset or application", pickAsset: "Pick an asset or application.",
+    linkCurrent: "Currently matched",
+    linkAutoHint: "By IP address (owner and subnet), host name/FQDN and, for applications, ingress hosts and URL. A CNAME follows its target.",
+    link: { manual: "linked manually", manualShort: "fixed", ip: "by IP address", name: "by host name", ingress: "by ingress host", url: "by application URL", subnet: "subnet of the target address" },
     records: "DNS records", runStat: "{{n}} DNS records",
     title: "DNS inventory", hint: "Local DNS records from Pi-hole plus your own additions. Every 5 minutes Netventory checks that each name resolves correctly and that a service answers behind it.",
     search: "Name, value, description …", problems: "With problems", healthy: "Healthy", unchecked: "Not checked yet",

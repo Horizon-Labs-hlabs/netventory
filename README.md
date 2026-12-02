@@ -19,7 +19,9 @@ Data stays current automatically through connectors to Proxmox VE, VMware vCente
   affected assets, fix availability; per-asset tab; risk acceptance with reason (audited).
 - **DNS inventory** – local DNS records (A/AAAA/CNAME) from Pi-hole plus your own additions; every 5 minutes each name is
   resolved (against its Pi-hole) and the service behind it probed (TCP 443/80/22 or a fixed port, HTTP status, certificate expiry).
-  Records are linked to the asset owning the address.
+  Every name is linked to its address and subnet (CNAMEs via their target), to the application (Rancher ingress host or
+  app URL) and to the machine (address owner or host name/FQDN) – or pinned manually to any asset or application.
+  Asset pages and IP lists show the DNS names pointing at them.
 - **IPAM** – subnet tree with utilisation, address grid, *next free IP*, DHCP/reserved ranges, VLANs, VRFs, IPv4 + IPv6.
 - **Duplicate detection** – the same machine reported by vCenter, Checkmk and Wazuh becomes **one** asset
   (serial / BIOS UUID incl. VMware serial ↔ UUID, MAC, FQDN, hostname, IP). Uncertain matches land in a merge queue;

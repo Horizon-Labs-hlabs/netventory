@@ -145,6 +145,11 @@ const de = {
     attr: { cluster: "Cluster", namespace: "Namespace", replicas: "Bereit", workloads: "Workloads", images: "Images", hosts: "Hosts" },
   },
   dns: {
+    unlinked: "Ohne Verknüpfung", linkCol: "Verknüpfung", noLink: "nichts zugeordnet", assetCard: "DNS-Namen",
+    linkAuto: "Automatisch", linkManual: "Fest mit Asset oder Applikation verknüpfen", pickAsset: "Wähle ein Asset oder eine Applikation.",
+    linkCurrent: "Aktuell erkannt",
+    linkAutoHint: "Über die IP-Adresse (Besitzer und Subnetz), den Host-/FQDN-Namen und bei Applikationen über Ingress-Hosts und URL. Ein CNAME folgt seinem Ziel.",
+    link: { manual: "fest verknüpft", manualShort: "fest", ip: "über die IP-Adresse", name: "über den Hostnamen", ingress: "über den Ingress-Host", url: "über die URL der Applikation", subnet: "Subnetz der Zieladresse" },
     records: "DNS-Einträge", runStat: "{{n}} DNS-Einträge",
     title: "DNS-Inventar", hint: "Lokale DNS-Einträge aus Pi-hole und eigene Ergänzungen. Alle 5 Minuten wird geprüft, ob der Name richtig auflöst und ob dahinter ein Dienst antwortet.",
     search: "Name, Wert, Beschreibung …", problems: "Mit Problemen", healthy: "In Ordnung", unchecked: "Noch nicht geprüft",

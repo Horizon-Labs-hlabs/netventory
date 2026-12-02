@@ -7,6 +7,7 @@ import { del, get, patch, type IP } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { cx, errMsg } from "../lib/util";
 import { Badge, Button, Copy, Empty, ErrorBox, PageHeader, SourceChip, Spinner, TypeIcon, toast, useConfirm } from "../components/ui";
+import { IpDnsCell } from "../components/DnsLinks";
 import { AssignIP, HideIP } from "./AssetDetail";
 
 export function AddressesPage() {
@@ -57,7 +58,7 @@ export function AddressesPage() {
                     <td className="whitespace-nowrap font-mono text-[12.5px]"><Copy text={ip.address} />{ip.is_primary && <Badge tone="brand" className="ml-2">{t("asset.primary")}</Badge>}{ip.conflict && <Badge tone="crit" className="ml-2">{t("asset.conflict")}</Badge>}</td>
                     <td>{ip.asset_id ? <Link to={`/assets/${ip.asset_id}`} className="inline-flex items-center gap-2 font-medium hover:text-brand"><TypeIcon type={ip.asset_type ?? "other"} size={14} className="text-fg-soft" />{ip.asset_name}</Link> : <span className="text-fg-soft">{ip.description || "–"}</span>}</td>
                     <td className="text-[12.5px]">{ip.interface ?? "–"}</td>
-                    <td className="text-[12.5px]">{ip.dns_name || "–"}</td>
+                    <td><IpDnsCell dnsName={ip.dns_name} names={ip.dns_names} /></td>
                     <td><Badge>{t(`ipam.ipStatus.${ip.status}`)}</Badge></td>
                     <td>{ip.source ? <SourceChip kind={ip.source} /> : <span className="text-[12px] text-fg-soft">{t("rel.manual")}</span>}</td>
                     <td className="whitespace-nowrap text-right">{can("editor") && (

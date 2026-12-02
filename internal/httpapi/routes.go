@@ -62,6 +62,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	h("POST /api/assets/{id}/hidden-ips", roleEditor, s.hideIP)
 	h("DELETE /api/assets/{id}/hidden-ips", roleEditor, s.unhideIP)
 	h("GET /api/assets/{id}/vulnerabilities", roleViewer, s.assetVulns)
+	h("GET /api/assets/{id}/dns", roleViewer, s.assetDNS)
 	h("DELETE /api/interfaces/{id}", roleEditor, s.deleteInterface)
 	h("POST /api/relations", roleEditor, s.createRelation)
 	h("DELETE /api/relations/{id}", roleEditor, s.deleteRelation)

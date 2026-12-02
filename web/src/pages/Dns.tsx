@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { AtSign, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
-import { del, get, patch, post, type DNSRecord } from "../lib/api";
+import { del, get, patch, post, type Asset, type DNSRecord } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ago, cx, errMsg, fmtDate } from "../lib/util";
-import { Badge, Button, Empty, ErrorBox, Field, Modal, PageHeader, SourceChip, Spinner, TypeIcon, toast, useConfirm } from "../components/ui";
+import { Badge, Button, Empty, ErrorBox, Field, Modal, PageHeader, SourceChip, Spinner, toast, useConfirm } from "../components/ui";
+import { AssetPicker } from "../components/AssetPicker";
+import { DnsLinkCell } from "../components/DnsLinks";
 
 type ListResp = { items: DNSRecord[]; sources: { id: string; name: string }[]; checking: boolean };
 
@@ -60,7 +62,7 @@ export function DnsPage() {
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-soft" />
           <input className="input !pl-9" placeholder={t("dns.search")} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        {[["", t("common.all")], ["problem", t("dns.problems")], ["ok", t("dns.healthy")], ["unchecked", t("dns.unchecked")]].map(([k, l]) => (
+        {[["", t("common.all")], ["problem", t("dns.problems")], ["ok", t("dns.healthy")], ["unchecked", t("dns.unchecked")], ["unlinked", t("dns.unlinked")]].map(([k, l]) => (
           <button key={k} onClick={() => setParam("status", k)}
             className={cx("rounded-full border px-3 py-1.5 text-[12.5px] font-semibold", status === k ? "border-brand bg-brand/10 text-brand-deep dark:text-brand-lite" : "border-line hover:border-brand")}>{l}</button>
         ))}
@@ -78,7 +80,7 @@ export function DnsPage() {
           <div className="overflow-x-auto scroll-thin">
             <table className={cx("data", list.isFetching && !list.data?.checking && "opacity-70")}>
               <thead><tr>
-                <th>{t("common.name")}</th><th>{t("common.type")}</th><th>{t("dns.value")}</th><th>Asset</th>
+                <th>{t("common.name")}</th><th>{t("common.type")}</th><th>{t("dns.value")}</th><th>{t("dns.linkCol")}</th>
                 <th>{t("dns.resolve")}</th><th>{t("dns.service")}</th><th>{t("field.sources")}</th><th>{t("dns.checked")}</th><th />
               </tr></thead>
               <tbody>
@@ -93,9 +95,7 @@ export function DnsPage() {
                     </td>
                     <td><Badge>{r.type}</Badge></td>
                     <td className="font-mono text-[12.5px]">{r.value}</td>
-                    <td>{r.asset_id ? (
-                      <Link to={`/assets/${r.asset_id}`} className="inline-flex items-center gap-1.5 text-[13px] hover:text-brand"><TypeIcon type={r.asset_type ?? "other"} size={14} className="text-fg-soft" />{r.asset_name}</Link>
-                    ) : <span className="text-fg-soft">–</span>}</td>
+                    <td className="max-w-[240px]"><DnsLinkCell r={r} /></td>
                     <td>
                       {r.resolve_state ? <Badge tone={resolveTone[r.resolve_state]}>{t(`dns.rs.${r.resolve_state}`)}</Badge> : <span className="text-fg-soft">–</span>}
                       {r.resolve_state === "mismatch" && <div className="mt-0.5 font-mono text-[11.5px] text-fg-soft">→ {r.resolved.join(", ")}</div>}
@@ -133,13 +133,20 @@ function DnsForm({ rec, onClose, onDone }: { rec: DNSRecord | null; onClose: () 
   const [f, setF] = useState({ name: rec?.name ?? "", type: rec?.type ?? "A", value: rec?.value ?? "", description: rec?.description ?? "" });
   const [portMode, setPortMode] = useState<"auto" | "none" | "port">(rec?.check_port == null ? "auto" : rec.check_port === 0 ? "none" : "port");
   const [port, setPort] = useState(rec?.check_port ? String(rec.check_port) : "");
+  const manualLink = rec?.manual_asset_id
+    ? (rec.app_link === "manual" ? { id: rec.app_id!, name: rec.app_name!, type: "application" } : { id: rec.asset_id!, name: rec.asset_name!, type: rec.asset_type ?? "other" })
+    : null;
+  const [linkMode, setLinkMode] = useState<"auto" | "manual">(manualLink ? "manual" : "auto");
+  const [link, setLink] = useState<Pick<Asset, "id" | "name" | "type"> | null>(manualLink);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const save = async () => {
+    if (linkMode === "manual" && !link) { setErr(t("dns.pickAsset")); return; }
     setErr(null); setBusy(true);
     const body: Record<string, unknown> = { description: f.description };
     if (manual) Object.assign(body, { name: f.name, type: f.type, value: f.value });
     if (portMode === "auto") body.auto_port = true; else body.check_port = portMode === "none" ? 0 : Number(port);
+    body.asset_id = linkMode === "manual" && link ? link.id : "";
     try {
       if (rec) await patch(`/dns/${rec.id}`, body); else await post("/dns", body);
       toast.ok(t("common.saved")); onDone(); onClose();
@@ -161,6 +168,18 @@ function DnsForm({ rec, onClose, onDone }: { rec: DNSRecord | null; onClose: () 
         </div>
         <Field label={t("dns.value") + " *"}><input className="input font-mono" disabled={!manual} placeholder={f.type === "CNAME" ? "server.home.lan" : f.type === "AAAA" ? "fd00::10" : "192.168.1.10"} value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></Field>
         <Field label={t("common.description")}><input className="input" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
+        <Field label={t("dns.linkCol")} hint={linkMode === "auto" ? t("dns.linkAutoHint") : undefined}>
+          <div className="grid gap-2">
+            <select className="input !w-auto" value={linkMode} onChange={(e) => setLinkMode(e.target.value as typeof linkMode)}>
+              <option value="auto">{t("dns.linkAuto")}</option>
+              <option value="manual">{t("dns.linkManual")}</option>
+            </select>
+            {linkMode === "auto" && rec && !rec.manual_asset_id && (rec.app_id || rec.asset_id) && (
+              <div className="text-[12.5px] text-fg-soft">{t("dns.linkCurrent")}: {[rec.app_name, rec.asset_name].filter(Boolean).join(" · ")}</div>
+            )}
+            {linkMode === "manual" && <AssetPicker value={link as Asset | null} onChange={(a) => setLink(a)} />}
+          </div>
+        </Field>
         <Field label={t("dns.serviceCheck")} hint={t("dns.serviceCheckHint")}>
           <div className="flex flex-wrap items-center gap-2">
             <select className="input !w-auto" value={portMode} onChange={(e) => setPortMode(e.target.value as typeof portMode)}>

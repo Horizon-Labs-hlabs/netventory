@@ -334,26 +334,30 @@ func (s *Server) listPrefixes(w http.ResponseWriter, r *http.Request) error {
 }
 
 type ipRow struct {
-	ID          string  `json:"id" db:"id"`
-	Address     string  `json:"address" db:"address"`
-	VRFID       *string `json:"vrf_id" db:"vrf_id"`
-	AssetID     *string `json:"asset_id" db:"asset_id"`
-	AssetName   *string `json:"asset_name" db:"asset_name"`
-	AssetType   *string `json:"asset_type" db:"asset_type"`
-	Interface   *string `json:"interface" db:"interface"`
-	MAC         *string `json:"mac" db:"mac"`
-	Status      string  `json:"status" db:"status"`
-	DNSName     string  `json:"dns_name" db:"dns_name"`
-	IsPrimary   bool    `json:"is_primary" db:"is_primary"`
-	Description string  `json:"description" db:"description"`
-	Source      *string `json:"source" db:"source"`
-	Conflict    bool    `json:"conflict" db:"conflict"`
+	ID          string   `json:"id" db:"id"`
+	Address     string   `json:"address" db:"address"`
+	VRFID       *string  `json:"vrf_id" db:"vrf_id"`
+	AssetID     *string  `json:"asset_id" db:"asset_id"`
+	AssetName   *string  `json:"asset_name" db:"asset_name"`
+	AssetType   *string  `json:"asset_type" db:"asset_type"`
+	Interface   *string  `json:"interface" db:"interface"`
+	MAC         *string  `json:"mac" db:"mac"`
+	Status      string   `json:"status" db:"status"`
+	DNSName     string   `json:"dns_name" db:"dns_name"`
+	IsPrimary   bool     `json:"is_primary" db:"is_primary"`
+	Description string   `json:"description" db:"description"`
+	Source      *string  `json:"source" db:"source"`
+	Conflict    bool     `json:"conflict" db:"conflict"`
+	DNSNames    []string `json:"dns_names" db:"dns_names"`
 }
 
 const ipSelect = `SELECT i.id::text, host(i.address) AS address, i.vrf_id::text, i.asset_id::text, a.name AS asset_name, a.type AS asset_type,
 	f.name AS interface, f.mac::text AS mac, i.status, i.dns_name, i.is_primary, i.description, c.kind AS source,
 	EXISTS(SELECT 1 FROM ip_addresses o WHERE host(o.address)=host(i.address) AND o.vrf_id IS NOT DISTINCT FROM i.vrf_id
-		AND o.asset_id IS DISTINCT FROM i.asset_id AND o.id<>i.id) AS conflict
+		AND o.asset_id IS DISTINCT FROM i.asset_id AND o.id<>i.id) AS conflict,
+	ARRAY(SELECT n FROM (SELECT d.name AS n FROM dns_records d WHERE d.type IN ('A','AAAA') AND d.value=host(i.address)
+		UNION SELECT cn.name FROM dns_records cn JOIN dns_records d ON cn.type='CNAME' AND cn.value=d.name
+			AND d.type IN ('A','AAAA') AND d.value=host(i.address)) dn ORDER BY n LIMIT 20) AS dns_names
 	FROM ip_addresses i LEFT JOIN assets a ON a.id=i.asset_id LEFT JOIN interfaces f ON f.id=i.interface_id
 	LEFT JOIN source_records sr ON sr.id=i.source_record_id LEFT JOIN connectors c ON c.id=sr.connector_id`
 

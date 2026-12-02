@@ -73,7 +73,7 @@ export function OidcPage() {
             <div className="kicker mt-2 text-fg-soft">{t("admin.mapping")}</div>
             <div className="grid gap-4 md:grid-cols-3">
               {(["admin", "editor", "viewer"] as const).map((r) => (
-                <Field key={r} label={t(`admin.roles.${r}`)}><input className="input" placeholder="netventory-admins" value={f[r]} onChange={(e) => setF({ ...f, [r]: e.target.value })} /></Field>
+                <Field key={r} label={t(`admin.roles.${r}`)}><input className="input" placeholder={`netventory-${r}s`} value={f[r]} onChange={(e) => setF({ ...f, [r]: e.target.value })} /></Field>
               ))}
             </div>
             <Field label={t("admin.defaultRole")}>

@@ -181,8 +181,8 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
   return (
     <label className={cx("flex cursor-pointer items-center gap-3 text-[13.5px]", disabled && "opacity-50")}>
       <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
-        className={cx("relative h-5 w-9 shrink-0 rounded-full transition-colors", checked ? "bg-brand" : "bg-sand-2 dark:bg-dark-3")}>
-        <span className={cx("absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform", checked ? "translate-x-4" : "translate-x-0.5")} />
+        className={cx("relative inline-block h-5 w-9 shrink-0 rounded-full p-0 transition-colors", checked ? "bg-brand" : "bg-sand-2 dark:bg-dark-3")}>
+        <span className={cx("absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform", checked ? "translate-x-4" : "translate-x-0")} />
       </button>
       {label}
     </label>
@@ -222,12 +222,12 @@ export function Modal({ open, onClose, title, children, footer, wide }: {
     <dialog ref={ref} className={cx("modal", wide && "!max-w-[min(1000px,calc(100vw-32px))]")} onClose={onClose}
       onClick={(e) => { if (e.target === ref.current) onClose(); }}>
       {open && (
-        <div className="card shadow-2xl">
+        <div className="card flex max-h-[calc(100dvh-2rem)] flex-col shadow-2xl">
           <header className="flex items-center justify-between border-b border-line px-5 py-3.5">
             <h2 className="m-0 text-[16px] font-bold">{title}</h2>
             <button className="rounded-md p-1 text-fg-soft hover:bg-brand/10 hover:text-fg" onClick={onClose} aria-label="close"><X size={18} /></button>
           </header>
-          <div className="max-h-[70vh] overflow-y-auto px-5 py-4 scroll-thin">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 scroll-thin">{children}</div>
           {footer && <footer className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</footer>}
         </div>
       )}

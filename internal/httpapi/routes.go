@@ -75,6 +75,13 @@ func (s *Server) routes(mux *http.ServeMux) {
 	h("POST /api/vulnerabilities/{cve}/accept", roleEditor, s.acceptVuln)
 	h("DELETE /api/vulnerabilities/{cve}/accept", roleEditor, s.unacceptVuln)
 
+	// DNS inventory
+	h("GET /api/dns", roleViewer, s.listDNS)
+	h("POST /api/dns", roleEditor, s.createDNS)
+	h("POST /api/dns/check", roleEditor, s.checkDNS)
+	h("PATCH /api/dns/{id}", roleEditor, s.updateDNS)
+	h("DELETE /api/dns/{id}", roleEditor, s.deleteDNS)
+
 	// IPAM
 	h("GET /api/sites", roleViewer, s.listSites)
 	h("POST /api/sites", roleEditor, s.saveSite)

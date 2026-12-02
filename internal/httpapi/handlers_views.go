@@ -202,6 +202,9 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 			`SELECT id::text AS id, name AS label, type AS sub FROM assets WHERE owner='' AND status='active' ORDER BY name`, nil},
 		{"no_site", "info", "/assets?issue=no_site",
 			`SELECT id::text AS id, name AS label, type AS sub FROM assets WHERE site_id IS NULL AND status='active' AND type NOT IN ('application','cluster') ORDER BY name`, nil},
+		{"dns_problem", "warn", "/dns?status=problem",
+			`SELECT d.id::text AS id, d.name AS label, CASE WHEN d.resolve_state<>'ok' THEN 'DNS: ' || d.resolve_state ELSE d.service_detail END AS sub
+			FROM dns_records d WHERE d.resolve_state IN ('mismatch','nxdomain','error') OR d.service_state='down' ORDER BY d.name`, nil},
 		{"backup_problem", "warn", "/applications?health=warn,crit",
 			`SELECT sr.asset_id::text AS id, a.name AS label, sr.status_details->'backup'->>'state' AS sub FROM source_records sr JOIN assets a ON a.id=sr.asset_id JOIN connectors c ON c.id=sr.connector_id
 			WHERE c.kind='rancher' AND NOT sr.gone AND (sr.status_details->'backup'->>'alert')::boolean ORDER BY a.name`, nil},

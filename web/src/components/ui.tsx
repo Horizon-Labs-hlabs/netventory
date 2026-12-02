@@ -107,9 +107,9 @@ export function VulnCounts({ v }: { v: [number, number, number, number] | null |
 }
 
 const sourceStyle: Record<string, string> = {
-  proxmox: "#e57000", vcenter: "#1d6fb8", checkmk: "#15a05a", wazuh: "#3595f6", rancher: "#0075a8", manual: "#8a9693",
+  proxmox: "#e57000", vcenter: "#1d6fb8", checkmk: "#15a05a", wazuh: "#3595f6", rancher: "#0075a8", pihole: "#96060c", manual: "#8a9693",
 };
-const sourceShort: Record<string, string> = { proxmox: "PVE", vcenter: "vC", checkmk: "CMK", wazuh: "WZ", rancher: "RCH" };
+const sourceShort: Record<string, string> = { proxmox: "PVE", vcenter: "vC", checkmk: "CMK", wazuh: "WZ", rancher: "RCH", pihole: "PH" };
 
 export function SourceChip({ kind, full = false }: { kind: string; full?: boolean }) {
   const { t } = useTranslation();

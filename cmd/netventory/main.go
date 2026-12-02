@@ -32,6 +32,7 @@ import (
 	"netventory/web"
 
 	_ "netventory/internal/connector/checkmk"
+	_ "netventory/internal/connector/pihole"
 	_ "netventory/internal/connector/proxmox"
 	_ "netventory/internal/connector/rancher"
 	_ "netventory/internal/connector/vcenter"

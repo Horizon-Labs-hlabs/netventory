@@ -10,6 +10,7 @@ export const SCHEMA: Record<string, { secrets: string[]; options: string[] }> = 
   vcenter: { secrets: ["username", "password"], options: ["vrf_id"] },
   checkmk: { secrets: ["username", "secret"], options: ["vrf_id"] },
   wazuh: { secrets: ["username", "password", "indexer_username", "indexer_password"], options: ["vrf_id", "indexer_url", "dashboard_url"] },
+  pihole: { secrets: ["password"], options: ["dns_server"] },
   rancher: { secrets: ["token"], options: ["vrf_id", "clusters", "exclude_namespaces", "backup_check", "backup_max_age_hours"] },
 };
 // Example base URLs – the most common mistake is the Wazuh dashboard instead of its API.
@@ -19,6 +20,7 @@ const URL_EXAMPLE: Record<string, string> = {
   checkmk: "https://monitoring.example.com/mysite",
   wazuh: "https://wazuh-manager.example.com:55000",
   rancher: "https://rancher.example.com",
+  pihole: "https://pihole.example.com",
 };
 const SECRET_PLAIN = new Set(["token_id", "username", "indexer_username"]);
 
@@ -56,7 +58,7 @@ export function ConnectorForm({ open, onClose, connector, onSaved }: { open: boo
       <div className="grid gap-4">
         <ErrorBox error={err} />
         {!connector && (
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-6">
             {Object.keys(SCHEMA).map((k) => (
               <button key={k} type="button" onClick={() => setKind(k)}
                 className={"rounded-xl border px-3 py-3 text-left " + (kind === k ? "border-brand bg-brand/8" : "border-line hover:border-brand/50")}>

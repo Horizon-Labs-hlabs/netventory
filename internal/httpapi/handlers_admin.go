@@ -2,9 +2,12 @@ package httpapi
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"netventory/internal/audit"
@@ -352,6 +355,7 @@ type Settings struct {
 	WarrantyWarnDays  int                 `json:"warranty_warn_days"`
 	UtilizationWarn   int                 `json:"utilization_warn"`
 	FieldPriorities   map[string][]string `json:"field_priorities"`
+	DNSServer         string              `json:"dns_server"` // resolver for checks of manual DNS records
 }
 
 func (s *Server) loadSettings(r *http.Request) Settings {
@@ -363,6 +367,7 @@ func (s *Server) loadSettings(r *http.Request) Settings {
 	_ = s.getSetting(ctx, "warranty_warn_days", &st.WarrantyWarnDays)
 	_ = s.getSetting(ctx, "utilization_warn", &st.UtilizationWarn)
 	_ = s.getSetting(ctx, "field_priorities", &st.FieldPriorities)
+	_ = s.getSetting(ctx, "dns_server", &st.DNSServer)
 	return st
 }
 
@@ -379,7 +384,11 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) error {
 	if in.StaleDays < 1 || in.StaleDays > 365 || in.WarrantyWarnDays < 1 || in.WarrantyWarnDays > 730 || in.UtilizationWarn < 1 || in.UtilizationWarn > 100 {
 		return errBad("invalid_value", "value out of range")
 	}
-	valid := map[string]bool{"vcenter": true, "proxmox": true, "wazuh": true, "checkmk": true}
+	in.DNSServer = strings.TrimSpace(in.DNSServer)
+	if in.DNSServer != "" && !validHostPort(in.DNSServer) {
+		return errBad("invalid_dns_server", "DNS server must be an IP or host name, optionally with :port")
+	}
+	valid := map[string]bool{"vcenter": true, "proxmox": true, "wazuh": true, "checkmk": true, "rancher": true}
 	for f, order := range in.FieldPriorities {
 		if f != "*" && !contains(reconcile.ProjectedFields, f) {
 			return errBad("invalid_value", "unknown field "+f)
@@ -393,7 +402,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	before := s.loadSettings(r)
 	for k, v := range map[string]any{"local_login_enabled": in.LocalLoginEnabled, "enforce_admin_mfa": in.EnforceAdminMFA, "stale_days": in.StaleDays,
-		"warranty_warn_days": in.WarrantyWarnDays, "utilization_warn": in.UtilizationWarn, "field_priorities": in.FieldPriorities} {
+		"warranty_warn_days": in.WarrantyWarnDays, "utilization_warn": in.UtilizationWarn, "field_priorities": in.FieldPriorities, "dns_server": in.DNSServer} {
 		b, _ := json.Marshal(v)
 		if _, err := s.db.Exec(ctx, `INSERT INTO settings(key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, k, b); err != nil {
 			return err
@@ -446,4 +455,21 @@ func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) error {
 	}
 	writeJSON(w, 200, rows)
 	return nil
+}
+
+// validHostPort accepts "host", "ip", "host:port" and "[ipv6]:port".
+func validHostPort(v string) bool {
+	host, port := v, ""
+	if h, p, err := net.SplitHostPort(v); err == nil {
+		host, port = h, p
+	}
+	if port != "" {
+		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+			return false
+		}
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return true
+	}
+	return len(host) <= 253 && dnsNameRe.MatchString(strings.ToLower(host))
 }

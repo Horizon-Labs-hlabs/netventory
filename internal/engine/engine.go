@@ -28,6 +28,7 @@ type Engine struct {
 	box     *secretbox.Box
 	mu      sync.Mutex
 	running map[string]bool
+	lastDNS time.Time
 }
 
 func New(db *pgxpool.Pool, box *secretbox.Box) *Engine {
@@ -155,6 +156,9 @@ func (e *Engine) tick(ctx context.Context) {
 		}
 	}
 	rows.Close()
+	if e.dnsDue() {
+		go func() { _ = e.RunDNSChecks(ctx, false) }()
+	}
 	for _, d := range todo {
 		d := d
 		if d.inv {
@@ -177,6 +181,7 @@ type runStats struct {
 	Gone      int    `json:"gone"`
 	Updated   int    `json:"updated"`
 	Vulns     *int   `json:"vulnerabilities,omitempty"`
+	DNS       *int   `json:"dns_records,omitempty"`
 	VulnError string `json:"vulnerability_error,omitempty"`
 }
 
@@ -381,6 +386,15 @@ func (e *Engine) RunInventory(ctx context.Context, id string) (err error) {
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
+	}
+	if ds, ok := conn.(connector.DNSSource); ok {
+		n, derr := e.syncDNS(cctx, id, ds)
+		if derr != nil {
+			slog.Warn("dns sync failed", "connector", c.Name, "err", derr)
+			return derr
+		}
+		stats.DNS = &n
+		go func() { _ = e.RunDNSChecks(ctx, true) }()
 	}
 	if vs, ok := conn.(connector.VulnSource); ok {
 		n, verr := e.syncVulns(cctx, id, vs)

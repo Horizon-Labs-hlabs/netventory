@@ -15,6 +15,7 @@ import { AssetsPage } from "./pages/Assets";
 import { AssetDetailPage } from "./pages/AssetDetail";
 import { ApplicationsPage } from "./pages/Applications";
 import { VulnerabilitiesPage } from "./pages/Vulnerabilities";
+import { DnsPage } from "./pages/Dns";
 import { PrefixesPage } from "./pages/Prefixes";
 import { PrefixDetailPage } from "./pages/PrefixDetail";
 import { AddressesPage } from "./pages/Addresses";
@@ -77,6 +78,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="assets/:id" element={<AssetDetailPage />} />
               <Route path="applications" element={<ApplicationsPage />} />
               <Route path="vulnerabilities" element={<VulnerabilitiesPage />} />
+              <Route path="dns" element={<DnsPage />} />
               <Route path="ipam" element={<PrefixesPage />} />
               <Route path="ipam/prefixes/:id" element={<PrefixDetailPage />} />
               <Route path="ipam/addresses" element={<AddressesPage />} />

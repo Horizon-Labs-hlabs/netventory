@@ -96,6 +96,18 @@ type VulnSource interface {
 
 var ErrNotConfigured = errors.New("not configured")
 
+// DNSRecord is a DNS entry managed in a source (e.g. Pi-hole local DNS).
+type DNSRecord struct {
+	Name  string `json:"name"`
+	Type  string `json:"type"` // A | AAAA | CNAME
+	Value string `json:"value"`
+}
+
+// DNSSource is implemented by connectors that provide DNS records.
+type DNSSource interface {
+	DNSRecords(ctx context.Context) ([]DNSRecord, error)
+}
+
 // NormalizeSeverity maps source severities to the fixed set.
 func NormalizeSeverity(s string) string {
 	switch strings.ToLower(strings.TrimSpace(s)) {

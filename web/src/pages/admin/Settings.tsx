@@ -7,7 +7,7 @@ import { ago, errMsg } from "../../lib/util";
 import { Button, Card, Empty, ErrorBox, Field, PageHeader, SourceChip, Spinner, Toggle, toast } from "../../components/ui";
 
 const PRIO_FIELDS = ["*", "name", "hostname", "fqdn", "serial", "vendor", "model", "os", "os_version", "type"];
-const KINDS = ["vcenter", "proxmox", "wazuh", "checkmk"];
+const KINDS = ["vcenter", "proxmox", "wazuh", "checkmk", "rancher"];
 
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -48,6 +48,9 @@ export function SettingsPage() {
               <Field label={t("admin.warrantyDays")}><input className="input" type="number" min={0} value={s.warranty_warn_days} onChange={(e) => setS({ ...s, warranty_warn_days: Number(e.target.value) })} /></Field>
               <Field label={t("admin.utilWarn")}><input className="input" type="number" min={1} max={100} value={s.utilization_warn} onChange={(e) => setS({ ...s, utilization_warn: Number(e.target.value) })} /></Field>
             </div>
+            <Field label={t("admin.dnsServer")} hint={t("admin.dnsServerHint")}>
+              <input className="input font-mono" placeholder="192.168.1.2:53" value={s.dns_server ?? ""} onChange={(e) => setS({ ...s, dns_server: e.target.value })} />
+            </Field>
           </div>
         </Card>
         <Card title={t("admin.priorities")}>

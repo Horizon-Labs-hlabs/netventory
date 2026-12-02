@@ -122,7 +122,15 @@ export interface AuditEntry {
 }
 export interface Settings {
   local_login_enabled: boolean; enforce_admin_mfa: boolean; stale_days: number; warranty_warn_days: number;
-  utilization_warn: number; field_priorities: Record<string, string[]>;
+  utilization_warn: number; field_priorities: Record<string, string[]>; dns_server?: string;
+}
+
+export interface DNSRecord {
+  id: string; name: string; type: "A" | "AAAA" | "CNAME"; value: string; connector_id: string | null; connector_name: string | null;
+  source: string | null; description: string; check_port: number | null; created_by: string; last_seen_at: string;
+  check_at: string | null; resolve_state: "ok" | "mismatch" | "nxdomain" | "error" | null; resolved: string[]; resolve_error: string;
+  service_state: "up" | "warn" | "down" | "skipped" | null; service_port: number | null; service_detail: string; cert_expires: string | null;
+  asset_id: string | null; asset_name: string | null; asset_type: string | null; duplicate: boolean;
 }
 
 export const ASSET_TYPES = ["server", "vm", "hypervisor", "client", "switch", "router", "firewall", "access_point", "storage", "printer", "iot", "phone", "container", "cloud_resource", "cluster", "other"] as const;

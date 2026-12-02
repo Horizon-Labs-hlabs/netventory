@@ -17,6 +17,9 @@ Data stays current automatically through connectors to Proxmox VE, VMware vCente
   workloads, readiness and `runs_on` relations to their cluster and its nodes.
 - **Vulnerabilities** – every CVE from Wazuh (hosts) and the Trivy Operator (container images) in one view: by severity,
   affected assets, fix availability; per-asset tab; risk acceptance with reason (audited).
+- **DNS inventory** – local DNS records (A/AAAA/CNAME) from Pi-hole plus your own additions; every 5 minutes each name is
+  resolved (against its Pi-hole) and the service behind it probed (TCP 443/80/22 or a fixed port, HTTP status, certificate expiry).
+  Records are linked to the asset owning the address.
 - **IPAM** – subnet tree with utilisation, address grid, *next free IP*, DHCP/reserved ranges, VLANs, VRFs, IPv4 + IPv6.
 - **Duplicate detection** – the same machine reported by vCenter, Checkmk and Wazuh becomes **one** asset
   (serial / BIOS UUID incl. VMware serial ↔ UUID, MAC, FQDN, hostname, IP). Uncertain matches land in a merge queue;
@@ -62,6 +65,7 @@ CLI: `netventory serve | migrate | healthcheck | create-admin <user> (password o
 | Checkmk 2.4+ | automation user, read-only role | hosts, addresses, labels | host state, service counts, open problems, ack/downtime |
 | Wazuh 4.x | API user with read-only policy (+ optional indexer user) | agents, hardware serial, OS, interfaces/IPs, CVE findings (indexer) | agent state, keepalive, SCA score, vulnerabilities |
 | Rancher 2.7+ | API token of a user with read-only access to the clusters | clusters, nodes (system UUID, IPs), applications, Trivy `VulnerabilityReports` | cluster state, node readiness, workload readiness |
+| Pi-hole v6 (v5 legacy) | web or app password (v5: API token) | local DNS records → DNS inventory | – |
 
 Rancher: platform namespaces (`kube-*`, `cattle-*`, `fleet-*`, `cert-manager`, `ingress-nginx`, …) are skipped by default – override with
 the *exclude namespaces* option. Findings of skipped workloads are attached to the cluster asset.

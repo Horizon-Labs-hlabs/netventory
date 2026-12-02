@@ -90,7 +90,7 @@ export function SourceDetailPage() {
                     <td className="w-6">{r.ok === null ? <RefreshCw size={14} className="animate-spin text-brand" /> : r.ok ? <CheckCircle2 size={15} className="text-brand" /> : <XCircle size={15} className="text-crit" />}</td>
                     <td><Badge>{r.kind}</Badge></td>
                     <td className="whitespace-nowrap text-[12.5px]">{fmtDate(r.started_at, true)}</td>
-                    <td className="text-[12.5px] text-fg-soft">{r.finished_at ? `${((new Date(r.finished_at).getTime() - new Date(r.started_at).getTime()) / 1000).toFixed(1)} s` : ""}</td>
+                    <td className="whitespace-nowrap text-[12.5px] text-fg-soft">{r.finished_at ? `${((new Date(r.finished_at).getTime() - new Date(r.started_at).getTime()) / 1000).toFixed(1)} s` : ""}</td>
                     <td className="text-[12.5px]">{r.error ? <span className="text-crit">{r.error}</span> : r.stats && r.kind === "inventory" ? t("sources.stats", { records: r.stats.records ?? 0, created: r.stats.created ?? 0, linked: r.stats.linked ?? 0, suggested: r.stats.suggested ?? 0, gone: r.stats.gone ?? 0 })
                       : r.stats ? Object.entries(r.stats).map(([k, v]) => `${v} ${k}`).join(" · ") : ""}</td>
                   </tr>

@@ -67,64 +67,135 @@ func (c *Client) Test(ctx context.Context) (*connector.TestResult, error) {
 	if err := c.get(ctx, "/domain-types/host/collections/all", url.Values{"columns": {"name"}}, &hosts); err != nil {
 		return nil, err
 	}
+	warnings := []string{}
+	if n := len(c.hostConfigs(ctx)); n < len(hosts.Value) {
+		warnings = append(warnings, fmt.Sprintf("Setup API shows only %d of %d hosts – folder and IPv6 details are limited (grant the role read access to the Setup folders for full details)", n, len(hosts.Value)))
+	}
 	return &connector.TestResult{Version: fmt.Sprintf("Checkmk %s (%s, site %s)", v.Versions.Checkmk, strings.ToUpper(v.Edition), v.Site),
-		Message: fmt.Sprintf("%d host(s) visible", len(hosts.Value)), Warnings: []string{}}, nil
+		Message: fmt.Sprintf("%d host(s) visible", len(hosts.Value)), Warnings: warnings}, nil
 }
 
 func (c *Client) hostURL(host string) string {
 	return c.site + "/check_mk/index.py?start_url=" + url.QueryEscape("view.py?view_name=host&host="+url.QueryEscape(host))
 }
 
+// Inventory builds the host list from the monitoring core, which every user
+// with read access sees. The Setup API (host_config) silently filters hosts by
+// folder permission – a read-only automation user often gets an empty list –
+// so it is only used to enrich records with folder and IPv6 where visible.
 func (c *Client) Inventory(ctx context.Context) ([]connector.Record, error) {
-	var res struct {
+	var mon struct {
 		Value []struct {
-			ID         string `json:"id"`
 			Extensions struct {
-				Folder     string         `json:"folder"`
-				Attributes map[string]any `json:"attributes"`
-				IsCluster  bool           `json:"is_cluster"`
-				IsOffline  bool           `json:"is_offline"`
+				Name       string            `json:"name"`
+				Address    string            `json:"address"`
+				Alias      string            `json:"alias"`
+				Labels     map[string]any    `json:"labels"`
+				Tags       map[string]string `json:"tags"`
+				CustomVars map[string]string `json:"custom_variables"`
 			} `json:"extensions"`
 		} `json:"value"`
 	}
-	if err := c.get(ctx, "/domain-types/host_config/collections/all", nil, &res); err != nil {
+	cols := url.Values{"columns": {"name", "address", "alias", "labels", "tags", "custom_variables"}}
+	if err := c.get(ctx, "/domain-types/host/collections/all", cols, &mon); err != nil {
 		return nil, err
 	}
-	out := make([]connector.Record, 0, len(res.Value))
-	for _, h := range res.Value {
-		a := h.Extensions.Attributes
-		rec := connector.Record{ExternalID: h.ID, Type: "server", Name: h.ID, Hostname: h.ID, URL: c.hostURL(h.ID),
-			Attributes: map[string]string{"folder": h.Extensions.Folder}}
-		if strings.Contains(h.ID, ".") && !connector.UsefulIP(h.ID) {
-			rec.FQDN = h.ID
+	cfg := c.hostConfigs(ctx)
+
+	out := make([]connector.Record, 0, len(mon.Value))
+	for _, h := range mon.Value {
+		e := h.Extensions
+		if e.Name == "" {
+			continue
 		}
-		for _, k := range []string{"ipaddress", "ipv6address"} {
-			if s, _ := a[k].(string); s != "" && connector.UsefulIP(s) {
-				rec.IPs = append(rec.IPs, s)
+		rec := connector.Record{ExternalID: e.Name, Type: "server", Name: e.Name, Hostname: e.Name, URL: c.hostURL(e.Name),
+			Attributes: map[string]string{}}
+		if strings.Contains(e.Name, ".") && !connector.UsefulIP(e.Name) {
+			rec.FQDN = e.Name
+		}
+		addIP := func(ip string) {
+			if ip != "" && connector.UsefulIP(ip) && !contains(rec.IPs, ip) {
+				rec.IPs = append(rec.IPs, ip)
 			}
 		}
-		if s, _ := a["alias"].(string); s != "" {
-			rec.Attributes["alias"] = s
+		addIP(e.Address)
+		if e.Alias != "" && e.Alias != e.Name {
+			rec.Attributes["alias"] = e.Alias
 		}
-		agent, _ := a["tag_agent"].(string)
-		snmp, _ := a["tag_snmp_ds"].(string)
-		if agent == "no-agent" && strings.HasPrefix(snmp, "snmp") {
+		if f := folderFromFilename(e.CustomVars["FILENAME"]); f != "" {
+			rec.Attributes["folder"] = f
+		}
+		if e.Tags["agent"] == "no-agent" && strings.HasPrefix(e.Tags["snmp_ds"], "snmp") {
 			rec.Type = "other" // SNMP-only device (switch, AP, UPS …) – let other sources decide
 			rec.Attributes["monitoring"] = "snmp"
 		}
-		if labels, ok := a["labels"].(map[string]any); ok {
-			keys := make([]string, 0, len(labels))
-			for k := range labels {
-				keys = append(keys, k)
+		if hc, ok := cfg[e.Name]; ok {
+			if hc.Folder != "" {
+				rec.Attributes["folder"] = hc.Folder
 			}
-			sort.Strings(keys)
-			for _, k := range keys {
-				rec.Labels = append(rec.Labels, k+":"+fmt.Sprint(labels[k]))
+			for _, k := range []string{"ipaddress", "ipv6address"} {
+				if s, _ := hc.Attributes[k].(string); s != "" {
+					addIP(s)
+				}
 			}
+		}
+		keys := make([]string, 0, len(e.Labels))
+		for k := range e.Labels {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			rec.Labels = append(rec.Labels, k+":"+fmt.Sprint(e.Labels[k]))
 		}
 		out = append(out, rec)
 	}
 	return out, nil
+}
+
+type hostConfig struct {
+	Folder     string         `json:"folder"`
+	Attributes map[string]any `json:"attributes"`
+}
+
+// hostConfigs returns the Setup view of all hosts the user may see there.
+// Errors are ignored on purpose: the data is optional enrichment.
+func (c *Client) hostConfigs(ctx context.Context) map[string]hostConfig {
+	var res struct {
+		Value []struct {
+			ID         string     `json:"id"`
+			Extensions hostConfig `json:"extensions"`
+		} `json:"value"`
+	}
+	m := map[string]hostConfig{}
+	if err := c.get(ctx, "/domain-types/host_config/collections/all", nil, &res); err != nil {
+		return m
+	}
+	for _, h := range res.Value {
+		m[h.ID] = h.Extensions
+	}
+	return m
+}
+
+// folderFromFilename turns the FILENAME custom variable ("/wato/dc1/linux/hosts.mk")
+// into the Setup folder path ("/dc1/linux").
+func folderFromFilename(f string) string {
+	if !strings.HasPrefix(f, "/wato/") {
+		return ""
+	}
+	f = strings.TrimSuffix(strings.TrimPrefix(f, "/wato"), "/hosts.mk")
+	if f == "" {
+		return "/"
+	}
+	return f
+}
+
+func contains(s []string, v string) bool {
+	for _, x := range s {
+		if x == v {
+			return true
+		}
+	}
+	return false
 }
 
 var stateNames = map[int]string{0: "OK", 1: "WARN", 2: "CRIT", 3: "UNKNOWN"}

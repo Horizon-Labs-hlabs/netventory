@@ -1,0 +1,7 @@
+Netventory is starting in namespace {{ .Release.Namespace }}.
+
+First admin: read the one-time setup token from the log
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "netventory.fullname" . }} | grep setup_token
+
+Local access without an ingress:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "netventory.fullname" . }} 8080:{{ .Values.service.port }}

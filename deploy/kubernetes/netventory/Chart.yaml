@@ -1,0 +1,11 @@
+apiVersion: v2
+name: netventory
+description: Netventory – asset management and IPAM (app + CloudNativePG database)
+type: application
+version: 0.1.0
+appVersion: "latest"
+home: https://github.com/Horizon-Labs-hlabs/netventory
+sources: [https://github.com/Horizon-Labs-hlabs/netventory]
+annotations:
+  licenses: AGPL-3.0-only
+kubeVersion: ">=1.30.0-0"

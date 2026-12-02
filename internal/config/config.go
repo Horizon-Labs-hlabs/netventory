@@ -51,12 +51,16 @@ func Load() (*Config, error) {
 		if err != nil {
 			return nil, err
 		}
+		q := url.Values{"sslmode": {env("NV_DB_SSLMODE", "disable")}}
+		if ca := env("NV_DB_SSLROOTCERT", ""); ca != "" {
+			q.Set("sslrootcert", ca) // CA file for sslmode=verify-ca / verify-full
+		}
 		u := url.URL{
 			Scheme:   "postgres",
 			User:     url.UserPassword(env("NV_DB_USER", "netventory"), pw),
 			Host:     env("NV_DB_HOST", "db") + ":" + env("NV_DB_PORT", "5432"),
 			Path:     "/" + env("NV_DB_NAME", "netventory"),
-			RawQuery: "sslmode=" + env("NV_DB_SSLMODE", "disable"),
+			RawQuery: q.Encode(),
 		}
 		c.DatabaseURL = u.String()
 	}

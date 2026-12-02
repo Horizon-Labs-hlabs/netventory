@@ -1,0 +1,42 @@
+{{- if .Values.networkPolicy.enabled }}
+# App: reachable on 8080 only from the configured sources.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "netventory.fullname" . }}
+  labels: {{- include "netventory.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "netventory.selectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{ port: 8080, protocol: TCP }]
+      {{- with .Values.networkPolicy.appIngressFrom }}
+      from: {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+# Database: only the app, the other instances (replication) and the CNPG operator.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "netventory.db" . }}
+  labels: {{- include "netventory.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: {{ include "netventory.db" . }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {{- include "netventory.selectorLabels" . | nindent 14 }}
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: {{ include "netventory.db" . }}
+      ports: [{ port: 5432, protocol: TCP }]
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.operatorNamespace }}
+      ports: [{ port: 8000, protocol: TCP }]
+{{- end }}

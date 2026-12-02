@@ -1,0 +1,32 @@
+# Rancher Fleet bundle for Netventory. A GitRepo pointing at
+# deploy/kubernetes/netventory deploys the Helm chart in this directory.
+defaultNamespace: netventory
+
+# Pod Security Admission: the chart satisfies the "restricted" profile.
+namespaceLabels:
+  pod-security.kubernetes.io/enforce: restricted
+  pod-security.kubernetes.io/audit: restricted
+  pod-security.kubernetes.io/warn: restricted
+
+helm:
+  releaseName: netventory
+  chart: ./
+  values:
+    image:
+      tag: latest
+      # Written by the release workflow after every release (newest signed image).
+      digest: ""
+    config:
+      baseURL: ""
+      trustedProxies: ""
+
+# Per-cluster overrides, selected via cluster labels in Rancher, e.g.:
+# targetCustomizations:
+#   - name: prod
+#     clusterSelector:
+#       matchLabels: { env: prod }
+#     helm:
+#       values:
+#         config: { baseURL: https://netventory.example.com }
+#         postgres: { instances: 3, storage: { size: 50Gi } }
+

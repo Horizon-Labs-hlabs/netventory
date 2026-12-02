@@ -15,16 +15,20 @@ jobs:
       packages: write   # push to ghcr.io
       id-token: write   # keyless cosign signing
       attestations: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - id: img
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ${{ steps.img.outputs.name }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -41,9 +45,37 @@ jobs:
           sbom: true
       - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          image: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+          image: ${{ steps.img.outputs.name }}@${{ steps.build.outputs.digest }}
           format: spdx-json
           output-file: netventory-${{ github.ref_name }}.spdx.json
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign image
-        run: cosign sign --yes "ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}"
+        env:
+          IMAGE: ${{ steps.img.outputs.name }}@${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$IMAGE"
+
+  # Continuous deployment: pin the new image digest in the Fleet bundle. Fleet
+  # sees the commit and rolls the release out. Pre-releases (v1.2.0-rc.1) are skipped.
+  fleet:
+    needs: image
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-24.04
+    concurrency: { group: fleet-pin, cancel-in-progress: false }
+    permissions:
+      contents: write # push the pin commit to main
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main } # credentials are kept: this job pushes
+      - name: Pin image digest
+        env:
+          DIGEST: ${{ needs.image.outputs.digest }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "bad digest: $DIGEST"; exit 1; }
+          f=deploy/kubernetes/netventory/fleet.yaml
+          sed -i -E "s|^(      digest: ).*|\1\"${DIGEST}\"|" "$f"
+          if git diff --quiet; then echo "already pinned"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -am "deploy: roll out ${VERSION}" -m "Image ${DIGEST}"
+          git push origin HEAD:main

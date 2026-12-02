@@ -1,0 +1,116 @@
+{{- if ne (int .Values.replicas) 1 }}
+{{- fail "replicas must be 1: Netventory runs its scheduler in-process" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "netventory.fullname" . }}
+  labels: {{- include "netventory.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: {{- include "netventory.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "netventory.labels" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "netventory.fullname" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: netventory
+          image: {{ include "netventory.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["serve"]
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: NV_DB_HOST
+              value: {{ printf "%s-rw" (include "netventory.db" .) | quote }}
+            - name: NV_DB_USER
+              value: netventory
+            - name: NV_DB_NAME
+              value: netventory
+            - name: NV_DB_PASSWORD_FILE
+              value: /run/secrets/db/password
+            - name: NV_DB_SSLMODE
+              value: {{ .Values.postgres.sslmode | quote }}
+            {{- if hasPrefix "verify" .Values.postgres.sslmode }}
+            - name: NV_DB_SSLROOTCERT
+              value: /run/secrets/db-ca/ca.crt
+            {{- end }}
+            - name: NV_ENCRYPTION_KEY_FILE
+              value: /run/secrets/encryption/key
+            - name: NV_BASE_URL
+              value: {{ .Values.config.baseURL | quote }}
+            - name: NV_COOKIE_SECURE
+              value: {{ .Values.config.cookieSecure | quote }}
+            - name: NV_TRUSTED_PROXIES
+              value: {{ .Values.config.trustedProxies | quote }}
+            - name: NV_LOG_LEVEL
+              value: {{ .Values.config.logLevel | quote }}
+            {{- with .Values.config.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            - { name: db, mountPath: /run/secrets/db, readOnly: true }
+            - { name: db-ca, mountPath: /run/secrets/db-ca, readOnly: true }
+            - { name: encryption, mountPath: /run/secrets/encryption, readOnly: true }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          # Liveness only checks the process; a database outage must not restart the pod.
+          livenessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 20
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: db
+          secret:
+            secretName: {{ printf "%s-app" (include "netventory.db" .) }}
+            items: [{ key: password, path: password }]
+            defaultMode: 0440
+        - name: db-ca
+          secret:
+            secretName: {{ printf "%s-ca" (include "netventory.db" .) }}
+            items: [{ key: ca.crt, path: ca.crt }]
+            defaultMode: 0440
+        - name: encryption
+          secret:
+            secretName: {{ .Values.encryptionKey.existingSecret }}
+            items: [{ key: {{ .Values.encryptionKey.key }}, path: key }]
+            defaultMode: 0440
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

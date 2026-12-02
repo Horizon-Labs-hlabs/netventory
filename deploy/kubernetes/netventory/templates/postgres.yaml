@@ -1,0 +1,18 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ include "netventory.db" . }}
+  labels: {{- include "netventory.labels" . | nindent 4 }}
+spec:
+  {{- $spec := dict
+      "instances" (int .Values.postgres.instances)
+      "imageName" .Values.postgres.image
+      "enableSuperuserAccess" false
+      "bootstrap" (dict "initdb" (dict "database" "netventory" "owner" "netventory"))
+      "storage" (dict "size" .Values.postgres.storage.size)
+      "resources" .Values.postgres.resources
+  }}
+  {{- if .Values.postgres.storage.storageClass }}
+  {{- $_ := set $spec.storage "storageClass" .Values.postgres.storage.storageClass }}
+  {{- end }}
+  {{- toYaml (mergeOverwrite $spec .Values.postgres.extraSpec) | nindent 2 }}

@@ -32,9 +32,11 @@ docker compose logs app | grep setup_token
 Open <http://127.0.0.1:8080>, enter the setup token and create the first admin.
 For production put a TLS reverse proxy in front and set `NV_BASE_URL` (required for OIDC) and `NV_TRUSTED_PROXIES`.
 
+Kubernetes: Helm chart with CloudNativePG and continuous deployment via Rancher Fleet – see [docs/kubernetes.md](docs/kubernetes.md).
+
 | Variable | Default | Purpose |
 |---|---|---|
-| `NV_DATABASE_URL` / `NV_DB_HOST`, `NV_DB_PORT`, `NV_DB_USER`, `NV_DB_NAME`, `NV_DB_PASSWORD_FILE`, `NV_DB_SSLMODE` | db / 5432 / netventory | PostgreSQL 18 |
+| `NV_DATABASE_URL` / `NV_DB_HOST`, `NV_DB_PORT`, `NV_DB_USER`, `NV_DB_NAME`, `NV_DB_PASSWORD_FILE`, `NV_DB_SSLMODE`, `NV_DB_SSLROOTCERT` | db / 5432 / netventory | PostgreSQL 18 |
 | `NV_ENCRYPTION_KEY_FILE` | – (required) | 32 random bytes, base64 – encrypts stored credentials. **Back it up.** |
 | `NV_BASE_URL` | – | External URL, e.g. `https://netventory.example.com` |
 | `NV_TRUSTED_PROXIES` | – | Comma-separated IPs/CIDRs of reverse proxies |

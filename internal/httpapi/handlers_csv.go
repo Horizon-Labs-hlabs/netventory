@@ -134,7 +134,7 @@ func (s *Server) importAssets(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	sites := map[string]string{}
 	srows, _ := tx.Query(ctx, `SELECT lower(name), id::text FROM sites`)
 	for srows.Next() {
@@ -146,7 +146,7 @@ func (s *Server) importAssets(w http.ResponseWriter, r *http.Request) error {
 	srows.Close()
 	for _, row := range rows {
 		line := 0
-		fmt.Sscan(row["_line"], &line)
+		_, _ = fmt.Sscan(row["_line"], &line)
 		fail := func(msg string) { res.Errors = append(res.Errors, importError{line, msg}); res.Skipped++ }
 		name := row["name"]
 		if name == "" {
@@ -290,10 +290,10 @@ func (s *Server) importPrefixes(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	for _, row := range rows {
 		line := 0
-		fmt.Sscan(row["_line"], &line)
+		_, _ = fmt.Sscan(row["_line"], &line)
 		in := prefixInput{CIDR: row["cidr"], Purpose: strings.ToLower(row["purpose"]), Description: row["description"]}
 		if g := row["gateway"]; g != "" {
 			in.Gateway = &g

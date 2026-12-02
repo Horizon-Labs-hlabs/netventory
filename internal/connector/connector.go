@@ -161,11 +161,11 @@ func IsStatus(err error, codes ...int) bool {
 // DoJSON executes req and decodes a JSON response into out.
 func DoJSON(c *http.Client, req *http.Request, out any) error {
 	req.Header.Set("Accept", "application/json")
-	resp, err := c.Do(req)
+	resp, err := c.Do(req) //nolint:gosec // G704: target URL is configured by an admin; that is the purpose of a connector
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body := io.LimitReader(resp.Body, maxBody)
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		b, _ := io.ReadAll(io.LimitReader(body, 512))

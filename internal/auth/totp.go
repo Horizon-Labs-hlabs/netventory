@@ -3,7 +3,7 @@ package auth
 import (
 	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha1"
+	"crypto/sha1" //nolint:gosec // G505: RFC 6238 TOTP uses HMAC-SHA1; authenticator apps expect it
 	"crypto/subtle"
 	"encoding/base32"
 	"encoding/binary"
@@ -65,7 +65,7 @@ func VerifyTOTP(secret, code string, now time.Time, lastCounter int64) (int64, b
 		if c <= lastCounter {
 			continue
 		}
-		if subtle.ConstantTimeCompare([]byte(hotp(key, uint64(c))), []byte(code)) == 1 {
+		if subtle.ConstantTimeCompare([]byte(hotp(key, uint64(c))), []byte(code)) == 1 { //nolint:gosec // G115: c is a Unix time step, always positive
 			return c, true
 		}
 	}

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"time"
 
 	"netventory/internal/connector"
 )
@@ -55,7 +56,12 @@ func (c *Client) logout() {
 	if c.session == "" {
 		return
 	}
-	req, _ := http.NewRequest(http.MethodDelete, c.base+"/api/session", nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.base+"/api/session", nil)
+	if err != nil {
+		return
+	}
 	req.Header.Set("vmware-api-session-id", c.session)
 	_ = connector.DoJSON(c.http, req, nil)
 	c.session = ""

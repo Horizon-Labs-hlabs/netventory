@@ -437,7 +437,7 @@ func (s *Server) updateAsset(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var before map[string]any
 	if err := tx.QueryRow(ctx, `SELECT to_jsonb(a) - 'locked_fields' - 'updated_at' FROM assets a WHERE id=$1 FOR UPDATE`, id).Scan(&before); err != nil {
 		return err
@@ -634,7 +634,7 @@ func (s *Server) createIP(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if in.PrefixID != nil && *in.PrefixID != "" {
 		// Serialise allocations per prefix.
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, *in.PrefixID); err != nil {
@@ -719,7 +719,7 @@ func (s *Server) updateIP(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var assetID *string
 	var addr string
 	if err := tx.QueryRow(ctx, `SELECT asset_id::text, host(address) FROM ip_addresses WHERE id=$1 FOR UPDATE`, id).Scan(&assetID, &addr); err != nil {

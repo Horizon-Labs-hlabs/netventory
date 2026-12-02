@@ -239,7 +239,7 @@ func (e *Engine) RunInventory(ctx context.Context, id string) (err error) {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	type stored struct {
 		id      string
@@ -532,7 +532,7 @@ func (e *Engine) Recompute(ctx context.Context, assetID string) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err := recompute(ctx, tx, assetID, loadPriorities(ctx, tx)); err != nil {
 		return err
 	}
@@ -562,7 +562,7 @@ func (e *Engine) RunStatus(ctx context.Context, id string) (err error) {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	seen := []string{}
 	for _, s := range sts {
 		if !slices.Contains([]string{"ok", "warn", "crit", "unknown", "off"}, s.State) {

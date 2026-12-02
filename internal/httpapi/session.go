@@ -50,6 +50,7 @@ func (s *Server) cookieName() string {
 }
 
 func (s *Server) setSessionCookie(w http.ResponseWriter, token string, maxAge time.Duration) {
+	//nolint:gosec // G124: Secure follows NV_COOKIE_SECURE (off only for plain-HTTP dev setups)
 	http.SetCookie(w, &http.Cookie{
 		Name: s.cookieName(), Value: token, Path: "/", HttpOnly: true, Secure: s.cfg.CookieSecure,
 		SameSite: http.SameSiteStrictMode, MaxAge: int(maxAge.Seconds()),
@@ -57,7 +58,7 @@ func (s *Server) setSessionCookie(w http.ResponseWriter, token string, maxAge ti
 }
 
 func (s *Server) clearSessionCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Value: "", Path: "/", HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Value: "", Path: "/", HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteStrictMode, MaxAge: -1}) //nolint:gosec // G124: see setSessionCookie
 }
 
 // createSession issues a fresh session (rotation: always a new ID on login).

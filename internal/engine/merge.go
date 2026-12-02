@@ -23,7 +23,7 @@ func (e *Engine) Merge(ctx context.Context, a audit.Actor, targetID, sourceID st
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var snapshot []byte
 	if err := tx.QueryRow(ctx, `SELECT to_jsonb(s) FROM assets s WHERE id=$1 FOR UPDATE`, sourceID).Scan(&snapshot); err != nil {
 		return err
@@ -76,7 +76,7 @@ func (e *Engine) Split(ctx context.Context, a audit.Actor, recordID string) (str
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var oldAsset *string
 	var data []byte
 	if err := tx.QueryRow(ctx, `SELECT asset_id::text, data FROM source_records WHERE id=$1 FOR UPDATE`, recordID).Scan(&oldAsset, &data); err != nil {

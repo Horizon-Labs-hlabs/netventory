@@ -10,7 +10,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 			http.Error(w, "db unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		w.Write([]byte("ok"))
+		_, _ = w.Write([]byte("ok"))
 	})
 
 	// auth (public)

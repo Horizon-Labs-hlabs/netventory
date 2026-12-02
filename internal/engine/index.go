@@ -127,7 +127,7 @@ func (e *Engine) FindDuplicates(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	idx, err := loadIndex(ctx, tx)
 	if err != nil {
 		return 0, err

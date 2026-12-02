@@ -164,11 +164,11 @@ func healthcheck() int {
 		scheme = "https"
 		c.Transport = insecureLocal()
 	}
-	resp, err := c.Get(scheme + "://" + addr + "/healthz")
+	resp, err := c.Get(scheme + "://" + addr + "/healthz") //nolint:gosec,noctx // G704: loopback self-check; client has a 3s timeout
 	if err != nil {
 		return 1
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != 200 {
 		return 1
 	}

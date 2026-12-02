@@ -159,7 +159,7 @@ func (s *Server) saveConnector(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	created := id == ""
 	if created {
 		if err := tx.QueryRow(ctx, `INSERT INTO connectors(name, kind, base_url, config, enabled, inventory_interval, status_interval) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id::text`,

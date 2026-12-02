@@ -46,7 +46,7 @@ func writeErr(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.As(err, &ae):
 	case errors.Is(err, pgx.ErrNoRows):
-		ae = errNotFound().(*apiError)
+		_ = errors.As(errNotFound(), &ae)
 	case errors.As(err, &pe) && pe.Code == "23505":
 		ae = &apiError{http.StatusConflict, "duplicate", "an entry with these values already exists"}
 	case errors.As(err, &pe) && (pe.Code == "23503"):

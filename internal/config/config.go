@@ -122,7 +122,7 @@ func envDur(k string, def time.Duration) time.Duration {
 // secret reads NAME or the file referenced by NAME_FILE.
 func secret(k string) (string, error) {
 	if f := os.Getenv(k + "_FILE"); f != "" {
-		b, err := os.ReadFile(f)
+		b, err := os.ReadFile(f) //nolint:gosec // G304: path comes from the operator's own environment (Docker secrets)
 		if err != nil {
 			return "", fmt.Errorf("reading %s_FILE: %w", k, err)
 		}

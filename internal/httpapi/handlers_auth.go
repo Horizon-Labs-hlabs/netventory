@@ -97,7 +97,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(r.Context())
+	defer func() { _ = tx.Rollback(r.Context()) }()
 	var n int
 	if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM users`).Scan(&n); err != nil {
 		return err
@@ -128,7 +128,8 @@ func validUsername(u string) error {
 		return errBad("invalid_username", "username must be 2–64 characters")
 	}
 	for _, c := range u {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("._-@", c)) {
+		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("._-@", c)
+		if !ok {
 			return errBad("invalid_username", "username may contain letters, digits and . _ - @")
 		}
 	}
@@ -332,6 +333,7 @@ func (s *Server) oidcStart(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	//nolint:gosec // G124: Secure follows NV_COOKIE_SECURE (off only for plain-HTTP dev setups)
 	http.SetCookie(w, &http.Cookie{Name: oidcCookie, Value: base64.RawURLEncoding.EncodeToString(sealed), Path: "/api/auth/oidc/",
 		HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: 600})
 	http.Redirect(w, r, u, http.StatusFound)
@@ -342,7 +344,7 @@ func (s *Server) oidcStart(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) error {
 	fail := func(reason string, err error) error {
 		slog.Warn("oidc login failed", "reason", reason, "err", err)
-		http.SetCookie(w, &http.Cookie{Name: oidcCookie, Path: "/api/auth/oidc/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.CookieSecure})
+		http.SetCookie(w, &http.Cookie{Name: oidcCookie, Path: "/api/auth/oidc/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode}) //nolint:gosec // G124: Secure follows NV_COOKIE_SECURE (off only for plain-HTTP dev setups)
 		code := "oidc"
 		if reason == "no_role" {
 			code = "oidc_no_role"
@@ -403,7 +405,7 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) error {
 	if disabled {
 		return fail("disabled", nil)
 	}
-	http.SetCookie(w, &http.Cookie{Name: oidcCookie, Path: "/api/auth/oidc/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.CookieSecure})
+	http.SetCookie(w, &http.Cookie{Name: oidcCookie, Path: "/api/auth/oidc/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode}) //nolint:gosec // G124: Secure follows NV_COOKIE_SECURE (off only for plain-HTTP dev setups)
 	audit.Log(ctx, s.db, audit.Actor{UserID: uid, Username: ident.Username, IP: clientIPFrom(r)}, "auth.login", "user", uid, "oidc:"+p.Name, map[string]any{"role": role})
 	if err := s.createSession(ctx, w, r, uid, false); err != nil {
 		return err

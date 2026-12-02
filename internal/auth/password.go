@@ -67,7 +67,7 @@ func verify(encoded, pw string) bool {
 	if err != nil || len(want) == 0 {
 		return false
 	}
-	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want)))
+	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want))) //nolint:gosec // G115: len(want) is a decoded hash length, far below 2^32
 	return subtle.ConstantTimeCompare(got, want) == 1
 }
 

@@ -11,6 +11,13 @@ export const SCHEMA: Record<string, { secrets: string[]; options: string[] }> = 
   checkmk: { secrets: ["username", "secret"], options: ["vrf_id"] },
   wazuh: { secrets: ["username", "password", "indexer_username", "indexer_password"], options: ["vrf_id", "indexer_url", "dashboard_url"] },
 };
+// Example base URLs – the most common mistake is the Wazuh dashboard instead of its API.
+const URL_EXAMPLE: Record<string, string> = {
+  proxmox: "https://pve.example.com:8006",
+  vcenter: "https://vcenter.example.com",
+  checkmk: "https://monitoring.example.com/mysite",
+  wazuh: "https://wazuh-manager.example.com:55000",
+};
 const SECRET_PLAIN = new Set(["token_id", "username", "indexer_username"]);
 
 export function ConnectorForm({ open, onClose, connector, onSaved }: { open: boolean; onClose: () => void; connector?: Connector; onSaved?: (id: string) => void }) {
@@ -59,7 +66,7 @@ export function ConnectorForm({ open, onClose, connector, onSaved }: { open: boo
         <p className="m-0 rounded-lg bg-soft px-3 py-2 text-[12.5px] text-fg-soft">{t(`sources.kindHint.${kind}`)}</p>
         <div className="grid gap-4 md:grid-cols-2">
           <Field label={t("common.name")}><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-          <Field label={t("sources.url")}><input className="input font-mono" placeholder="https://" value={f.base_url} onChange={(e) => setF({ ...f, base_url: e.target.value })} /></Field>
+          <Field label={t("sources.url")}><input className="input font-mono" placeholder={URL_EXAMPLE[kind] ?? "https://"} value={f.base_url} onChange={(e) => setF({ ...f, base_url: e.target.value })} /></Field>
           {sch.secrets.map((k) => (
             <Field key={k} label={t(`sources.secret.${k}`)} hint={connector?.has_secret ? t("sources.secretSet") : undefined}>
               <input className="input" type={SECRET_PLAIN.has(k) ? "text" : "password"} autoComplete="off" value={secret[k] ?? ""}

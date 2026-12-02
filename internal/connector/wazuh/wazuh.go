@@ -52,6 +52,9 @@ func (c *Client) login(ctx context.Context) error {
 		} `json:"data"`
 	}
 	if err := connector.DoJSON(c.http, req, &res); err != nil {
+		if connector.IsStatus(err, http.StatusNotFound, http.StatusMethodNotAllowed) {
+			return fmt.Errorf("%w – this does not look like the Wazuh server API; use its URL on port 55000 (e.g. https://wazuh-manager:55000), not the dashboard or indexer", err)
+		}
 		return err
 	}
 	if res.Data.Token == "" {

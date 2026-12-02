@@ -145,6 +145,7 @@ const de = {
     attr: { cluster: "Cluster", namespace: "Namespace", replicas: "Bereit", workloads: "Workloads", images: "Images", hosts: "Hosts" },
   },
   dns: {
+    records: "DNS-Einträge", runStat: "{{n}} DNS-Einträge",
     title: "DNS-Inventar", hint: "Lokale DNS-Einträge aus Pi-hole und eigene Ergänzungen. Alle 5 Minuten wird geprüft, ob der Name richtig auflöst und ob dahinter ein Dienst antwortet.",
     search: "Name, Wert, Beschreibung …", problems: "Mit Problemen", healthy: "In Ordnung", unchecked: "Noch nicht geprüft",
     value: "Wert", resolve: "Auflösung", service: "Dienst", checked: "Geprüft", duplicate: "mehrdeutig",
@@ -162,6 +163,7 @@ const de = {
     state: { ok: "OK", partial: "Teilweise fehlgeschlagen", failed: "Fehlgeschlagen", stale: "Veraltet", missing: "Kein Backup", running: "Läuft" },
   },
   vuln: {
+    runStat: "{{n}} Schwachstellen", runError: "Schwachstellen nicht geladen",
     kicker: "Sicherheit", title: "Schwachstellen", hint: "Bekannte Schwachstellen (CVEs) deiner Systeme und Applikationen – aus Wazuh (Hosts) und dem Trivy Operator (Container).",
     search: "CVE, Paket, Image, Asset …", severity: "Schweregrad", scope: "Bereich", scopeInfra: "Infrastruktur", scopeApps: "Applikationen",
     accepted: "Akzeptiert", hideAccepted: "Akzeptierte ausblenden", onlyAccepted: "Nur akzeptierte", acceptedBadge: "akzeptiert",

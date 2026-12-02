@@ -5,11 +5,21 @@ import { useTranslation } from "react-i18next";
 import { ArrowLeft, CheckCircle2, Pencil, PlugZap, RefreshCw, Search, Trash2, XCircle } from "lucide-react";
 import { del, get, post, type Connector, type SourceRecord } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import i18n from "../lib/i18n";
 import { ago, errMsg, fmtDate } from "../lib/util";
 import { ConnectorForm } from "../components/ConnectorForm";
 import { Badge, Button, Card, ErrorBox, HealthDot, KV, PageHeader, Spinner, toast, useConfirm } from "../components/ui";
 
-type Run = { id: number; kind: string; started_at: string; finished_at: string | null; ok: boolean | null; error: string; stats: Record<string, number> | null };
+function runSummary(s: Record<string, number | string>, kind: string) {
+  const parts: string[] = [];
+  if (kind !== "pihole") parts.push(i18n.t("sources.stats", { records: s.records ?? 0, created: s.created ?? 0, linked: s.linked ?? 0, suggested: s.suggested ?? 0, gone: s.gone ?? 0 }));
+  if (s.dns_records != null) parts.push(i18n.t("dns.runStat", { n: s.dns_records }));
+  if (s.vulnerabilities != null) parts.push(i18n.t("vuln.runStat", { n: s.vulnerabilities }));
+  if (s.vulnerability_error) parts.push(`${i18n.t("vuln.runError")}: ${s.vulnerability_error}`);
+  return parts.join(" · ");
+}
+
+type Run = { id: number; kind: string; started_at: string; finished_at: string | null; ok: boolean | null; error: string; stats: Record<string, number | string> | null };
 type TestRes = { ok: boolean; error?: string; result?: { version: string; message: string; warnings: string[] | null } };
 
 export function SourceDetailPage() {
@@ -76,7 +86,9 @@ export function SourceDetailPage() {
             <KV label={t("sources.statusInterval")}>{c.status_interval}</KV>
             <KV label={t("sources.lastInventory")}>{ago(c.last_inventory_at)}</KV>
             <KV label={t("sources.lastStatus")}>{ago(c.last_status_at)}</KV>
-            <KV label={t("sources.records")}>{c.records} · {c.assets} {t("nav.assets")}</KV>
+            {c.kind === "pihole"
+              ? <KV label={t("dns.records")}><Link to={`/dns?source=${c.id}`} className="text-brand hover:underline">{c.dns_records} → {t("nav.dns")}</Link></KV>
+              : <KV label={t("sources.records")}>{c.records} · {c.assets} {t("nav.assets")}</KV>}
             <KV label={t("common.status")}>{c.enabled ? <Badge tone="brand">{t("common.enabled")}</Badge> : <Badge>{t("common.disabled")}</Badge>}</KV>
           </dl>
           {c.last_error && <div className="mt-3 rounded-md bg-crit/8 px-2.5 py-1.5 font-mono text-[12px] text-[#c2412a] dark:text-crit">{c.last_error}</div>}
@@ -91,7 +103,7 @@ export function SourceDetailPage() {
                     <td><Badge>{r.kind}</Badge></td>
                     <td className="whitespace-nowrap text-[12.5px]">{fmtDate(r.started_at, true)}</td>
                     <td className="whitespace-nowrap text-[12.5px] text-fg-soft">{r.finished_at ? `${((new Date(r.finished_at).getTime() - new Date(r.started_at).getTime()) / 1000).toFixed(1)} s` : ""}</td>
-                    <td className="text-[12.5px]">{r.error ? <span className="text-crit">{r.error}</span> : r.stats && r.kind === "inventory" ? t("sources.stats", { records: r.stats.records ?? 0, created: r.stats.created ?? 0, linked: r.stats.linked ?? 0, suggested: r.stats.suggested ?? 0, gone: r.stats.gone ?? 0 })
+                    <td className="text-[12.5px]">{r.error ? <span className="text-crit">{r.error}</span> : r.stats && r.kind === "inventory" ? runSummary(r.stats, c.kind)
                       : r.stats ? Object.entries(r.stats).map(([k, v]) => `${v} ${k}`).join(" · ") : ""}</td>
                   </tr>
                 ))}

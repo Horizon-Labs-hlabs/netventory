@@ -39,8 +39,13 @@ export function SourcesPage() {
               </div>
               {c.last_error && <div className="mt-3 line-clamp-2 rounded-md bg-crit/8 px-2.5 py-1.5 text-[12px] text-[#c2412a] dark:text-crit">{c.last_error}</div>}
               <div className="mt-4 grid grid-cols-2 gap-3 text-[12.5px]">
-                <div><div className="text-fg-soft">{t("sources.records")}</div><div className="font-head text-[18px] font-extrabold">{c.records}</div></div>
-                <div><div className="text-fg-soft">{t("nav.assets")}</div><div className="font-head text-[18px] font-extrabold">{c.assets}</div></div>
+                {c.kind === "pihole" ? (
+                  <div className="col-span-2"><div className="text-fg-soft">{t("dns.records")}</div>
+                    <Link to={`/dns?source=${c.id}`} className="font-head text-[18px] font-extrabold hover:text-brand">{c.dns_records} →</Link></div>
+                ) : <>
+                  <div><div className="text-fg-soft">{t("sources.records")}</div><div className="font-head text-[18px] font-extrabold">{c.records}</div></div>
+                  <div><div className="text-fg-soft">{t("nav.assets")}</div><div className="font-head text-[18px] font-extrabold">{c.assets}</div></div>
+                </>}
                 <div><div className="text-fg-soft">{t("sources.lastInventory")}</div><div>{ago(c.last_inventory_at)}</div></div>
                 <div><div className="text-fg-soft">{t("sources.lastStatus")}</div><div>{ago(c.last_status_at)}</div></div>
               </div>

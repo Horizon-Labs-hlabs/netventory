@@ -37,13 +37,15 @@ type connectorRow struct {
 	LastError         string                 `json:"last_error" db:"last_error"`
 	Records           int                    `json:"records" db:"records"`
 	Assets            int                    `json:"assets" db:"assets"`
+	DNSRecords        int                    `json:"dns_records" db:"dns_records"`
 	Running           bool                   `json:"running" db:"-"`
 }
 
 const connectorSelect = `SELECT id::text, name, kind, base_url, config, secret IS NOT NULL AS has_secret, enabled, inventory_interval, status_interval,
 	last_inventory_at, last_status_at, last_error,
 	(SELECT count(*) FROM source_records s WHERE s.connector_id=c.id AND NOT s.gone)::int AS records,
-	(SELECT count(DISTINCT asset_id) FROM source_records s WHERE s.connector_id=c.id AND NOT s.gone)::int AS assets
+	(SELECT count(DISTINCT asset_id) FROM source_records s WHERE s.connector_id=c.id AND NOT s.gone)::int AS assets,
+	(SELECT count(*) FROM dns_records d WHERE d.connector_id=c.id)::int AS dns_records
 	FROM connectors c`
 
 func (s *Server) listConnectors(w http.ResponseWriter, r *http.Request) error {

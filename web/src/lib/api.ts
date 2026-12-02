@@ -115,7 +115,7 @@ export interface Connector {
   id: string; name: string; kind: string; base_url: string;
   config: { verify_tls: boolean; ca_pem?: string; options?: Record<string, string> };
   secret_keys: string[]; has_secret: boolean; enabled: boolean; inventory_interval: number; status_interval: number;
-  last_inventory_at: string | null; last_status_at: string | null; last_error: string; records: number; assets: number; running: boolean;
+  last_inventory_at: string | null; last_status_at: string | null; last_error: string; records: number; assets: number; dns_records: number; running: boolean;
 }
 export interface AuditEntry {
   id: number; at: string; username: string; ip: string; action: string; entity_type: string; entity_id: string; summary: string; diff: unknown;

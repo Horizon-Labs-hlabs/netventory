@@ -143,6 +143,7 @@ const en: Dict = {
     attr: { cluster: "Cluster", namespace: "Namespace", replicas: "Ready", workloads: "Workloads", images: "Images", hosts: "Hosts" },
   },
   dns: {
+    records: "DNS records", runStat: "{{n}} DNS records",
     title: "DNS inventory", hint: "Local DNS records from Pi-hole plus your own additions. Every 5 minutes Netventory checks that each name resolves correctly and that a service answers behind it.",
     search: "Name, value, description …", problems: "With problems", healthy: "Healthy", unchecked: "Not checked yet",
     value: "Value", resolve: "Resolution", service: "Service", checked: "Checked", duplicate: "ambiguous",
@@ -160,6 +161,7 @@ const en: Dict = {
     state: { ok: "OK", partial: "Partially failed", failed: "Failed", stale: "Stale", missing: "No backup", running: "Running" },
   },
   vuln: {
+    runStat: "{{n}} vulnerabilities", runError: "vulnerabilities not loaded",
     kicker: "Security", title: "Vulnerabilities", hint: "Known vulnerabilities (CVEs) of your systems and applications – from Wazuh (hosts) and the Trivy Operator (containers).",
     search: "CVE, package, image, asset …", severity: "Severity", scope: "Scope", scopeInfra: "Infrastructure", scopeApps: "Applications",
     accepted: "Accepted", hideAccepted: "Hide accepted", onlyAccepted: "Only accepted", acceptedBadge: "accepted",

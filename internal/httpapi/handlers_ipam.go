@@ -422,7 +422,7 @@ func (s *Server) getPrefix(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	free := ipam.FreeRanges(pf, used, 50)
-	writeJSON(w, 200, map[string]any{"prefix": me, "parents": parents, "children": orEmpty(children), "ips": ips, "ranges": ranges, "free": orEmpty(free)})
+	writeJSON(w, 200, map[string]any{"prefix": me, "parents": orEmpty(parents), "children": orEmpty(children), "ips": ips, "ranges": ranges, "free": orEmpty(free)})
 	return nil
 }
 

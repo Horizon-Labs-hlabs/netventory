@@ -61,12 +61,19 @@ func (s *Server) routes(mux *http.ServeMux) {
 	h("POST /api/assets/{id}/ips", roleEditor, s.createIP)
 	h("POST /api/assets/{id}/hidden-ips", roleEditor, s.hideIP)
 	h("DELETE /api/assets/{id}/hidden-ips", roleEditor, s.unhideIP)
+	h("GET /api/assets/{id}/vulnerabilities", roleViewer, s.assetVulns)
 	h("DELETE /api/interfaces/{id}", roleEditor, s.deleteInterface)
 	h("POST /api/relations", roleEditor, s.createRelation)
 	h("DELETE /api/relations/{id}", roleEditor, s.deleteRelation)
 	h("POST /api/records/{id}/split", roleEditor, s.splitRecord)
 	h("GET /api/merge-candidates", roleViewer, s.listCandidates)
 	h("POST /api/merge-candidates/{id}", roleEditor, s.decideCandidate)
+
+	// vulnerabilities
+	h("GET /api/vulnerabilities", roleViewer, s.listVulns)
+	h("GET /api/vulnerabilities/{cve}", roleViewer, s.getVuln)
+	h("POST /api/vulnerabilities/{cve}/accept", roleEditor, s.acceptVuln)
+	h("DELETE /api/vulnerabilities/{cve}/accept", roleEditor, s.unacceptVuln)
 
 	// IPAM
 	h("GET /api/sites", roleViewer, s.listSites)

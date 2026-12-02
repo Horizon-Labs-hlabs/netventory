@@ -66,6 +66,19 @@ export interface Asset {
   criticality: string; tags: string[]; custom: Record<string, string>; notes: string; purchase_date: string | null;
   warranty_end: string | null; eol_date: string | null; locked_fields: string[]; last_seen_at: string | null;
   created_at: string; updated_at: string; primary_ip: string | null; health: Health | null; sources: string[];
+  environment: string; url: string; vulns: [number, number, number, number] | null;
+}
+
+export type Severity = "critical" | "high" | "medium" | "low" | "unknown";
+export interface VulnGroup {
+  cve: string; severity: Severity; cvss: number | null; title: string; assets: number; packages: string[] | null;
+  fixable: boolean; first_seen: string; accepted: boolean;
+}
+export interface VulnSummary { critical: number; high: number; medium: number; low: number; unknown: number; assets: number; fixable: number; accepted: number }
+export interface VulnFinding {
+  asset_id: string; asset_name: string; asset_type: string; cve: string; severity: Severity; cvss: number | null; title: string;
+  package: string; version: string; fixed_version: string; target: string; source: string; connector_name: string;
+  first_seen_at: string; last_seen_at: string; accepted: boolean;
 }
 
 export interface Iface { id: string; name: string; mac: string | null; description: string; source: string | null }
@@ -112,7 +125,9 @@ export interface Settings {
   utilization_warn: number; field_priorities: Record<string, string[]>;
 }
 
-export const ASSET_TYPES = ["server", "vm", "hypervisor", "client", "switch", "router", "firewall", "access_point", "storage", "printer", "iot", "phone", "container", "cloud_resource", "other"] as const;
+export const ASSET_TYPES = ["server", "vm", "hypervisor", "client", "switch", "router", "firewall", "access_point", "storage", "printer", "iot", "phone", "container", "cloud_resource", "cluster", "other"] as const;
+export const ALL_ASSET_TYPES = [...ASSET_TYPES, "application"] as const;
+export const SEVERITIES = ["critical", "high", "medium", "low", "unknown"] as const;
 export const ASSET_STATUS = ["planned", "active", "maintenance", "decommissioned"] as const;
 export const CRITICALITY = ["low", "medium", "high", "critical"] as const;
 export const RELATION_TYPES = ["runs_on", "connected_to", "uplink", "depends_on", "member_of", "protected_by"] as const;

@@ -36,6 +36,9 @@ type Record struct {
 	Attributes map[string]string `json:"attributes,omitempty"`
 	Labels     []string          `json:"labels,omitempty"`
 	URL        string            `json:"url,omitempty"`
+	// Applications only: deployment environment and the user-facing URL.
+	Environment string `json:"environment,omitempty"`
+	AppURL      string `json:"app_url,omitempty"`
 }
 
 type Interface struct {
@@ -69,6 +72,43 @@ type Connector interface {
 	Test(ctx context.Context) (*TestResult, error)
 	Inventory(ctx context.Context) ([]Record, error)
 	Status(ctx context.Context) ([]Status, error)
+}
+
+// Vuln is one finding (CVE) a source reports for one of its records.
+type Vuln struct {
+	ExternalID   string  `json:"external_id"`
+	CVE          string  `json:"cve"`
+	Severity     string  `json:"severity"` // critical | high | medium | low | unknown
+	CVSS         float32 `json:"cvss,omitempty"`
+	Package      string  `json:"package,omitempty"`
+	Version      string  `json:"version,omitempty"`
+	FixedVersion string  `json:"fixed_version,omitempty"`
+	Title        string  `json:"title,omitempty"`
+	Target       string  `json:"target,omitempty"`
+}
+
+// VulnSource is implemented by connectors that report vulnerabilities. It
+// returns ErrNotConfigured when the optional data path is not set up, so
+// existing findings are kept untouched.
+type VulnSource interface {
+	Vulnerabilities(ctx context.Context) ([]Vuln, error)
+}
+
+var ErrNotConfigured = errors.New("not configured")
+
+// NormalizeSeverity maps source severities to the fixed set.
+func NormalizeSeverity(s string) string {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "critical":
+		return "critical"
+	case "high", "important":
+		return "high"
+	case "medium", "moderate":
+		return "medium"
+	case "low", "negligible":
+		return "low"
+	}
+	return "unknown"
 }
 
 // Config is what the engine hands to a connector. Secret values are

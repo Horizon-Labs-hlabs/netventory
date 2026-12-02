@@ -134,9 +134,23 @@ func NormalizeIP(s string) string {
 	return a.Unmap().String()
 }
 
+// Logical reports whether a type describes a logical object (application,
+// cluster) rather than a machine. Logical objects only match each other by
+// name, never by hardware or network keys.
+func Logical(typ string) bool { return typ == "application" || typ == "cluster" }
+
 // FromRecord derives identity keys from a source record.
 func FromRecord(r connector.Record, connectorID string) Identity {
 	var id Identity
+	if connectorID != "" {
+		id.Sources = []string{connectorID}
+	}
+	if Logical(r.Type) {
+		if n := strings.ToLower(strings.TrimSpace(r.Name)); n != "" {
+			id.Hostnames = []string{r.Type + ":" + n}
+		}
+		return id.dedupe()
+	}
 	id.Serials = append(id.Serials, NormalizeSerial(r.Serial)...)
 	if r.BIOSUUID != "" {
 		h := nonAlnum.ReplaceAllString(strings.ToLower(r.BIOSUUID), "")
@@ -174,9 +188,6 @@ func FromRecord(r connector.Record, connectorID string) Identity {
 		if n := NormalizeHost(r.Name); n != "" {
 			id.Hostnames = append(id.Hostnames, n)
 		}
-	}
-	if connectorID != "" {
-		id.Sources = []string{connectorID}
 	}
 	return id.dedupe()
 }
@@ -314,11 +325,11 @@ func Compare(a, b Identity) Result {
 // ---------------------------------------------------------- projection
 
 // Fields that sources may fill in an asset.
-var ProjectedFields = []string{"name", "type", "hostname", "fqdn", "vendor", "model", "serial", "os", "os_version"}
+var ProjectedFields = []string{"name", "type", "hostname", "fqdn", "vendor", "model", "serial", "os", "os_version", "environment", "url"}
 
 // DefaultPriorities: which source kind wins per field ("*" = fallback).
 var DefaultPriorities = map[string][]string{
-	"*":          {"vcenter", "proxmox", "wazuh", "checkmk"},
+	"*":          {"vcenter", "proxmox", "wazuh", "checkmk", "rancher"},
 	"os":         {"wazuh", "vcenter", "proxmox", "checkmk"},
 	"os_version": {"wazuh", "vcenter", "proxmox", "checkmk"},
 	"serial":     {"wazuh", "vcenter", "proxmox", "checkmk"},
@@ -349,6 +360,10 @@ func FieldValue(r connector.Record, f string) string {
 		return r.OS
 	case "os_version":
 		return r.OSVersion
+	case "environment":
+		return r.Environment
+	case "url":
+		return r.AppURL
 	}
 	return ""
 }

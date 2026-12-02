@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -46,13 +47,17 @@ type assetRow struct {
 	PrimaryIP    *string         `json:"primary_ip" db:"primary_ip"`
 	Health       *string         `json:"health" db:"health"`
 	Sources      []string        `json:"sources" db:"sources"`
+	Environment  string          `json:"environment" db:"environment"`
+	URL          string          `json:"url" db:"url"`
+	Vulns        []int32         `json:"vulns" db:"vulns"`
 }
 
 const assetSelect = `SELECT a.id::text, a.name, a.type, a.status, a.hostname, a.fqdn, a.vendor, a.model, a.serial, a.os, a.os_version,
 	a.site_id::text, st.name AS site_name, a.owner, a.criticality, a.tags, a.custom, a.notes,
 	to_char(a.purchase_date,'YYYY-MM-DD') AS purchase_date, to_char(a.warranty_end,'YYYY-MM-DD') AS warranty_end, to_char(a.eol_date,'YYYY-MM-DD') AS eol_date,
 	a.locked_fields, a.last_seen_at, a.created_at, a.updated_at,
-	asset_primary_ip(a.id) AS primary_ip, asset_health(a.id) AS health, asset_sources(a.id) AS sources
+	asset_primary_ip(a.id) AS primary_ip, asset_health(a.id) AS health, asset_sources(a.id) AS sources,
+	a.environment, a.url, asset_vuln_counts(a.id) AS vulns
 	FROM assets a LEFT JOIN sites st ON st.id=a.site_id`
 
 var sortColumns = map[string]string{
@@ -60,6 +65,8 @@ var sortColumns = map[string]string{
 	"criticality": "array_position(ARRAY['low','medium','high','critical'], a.criticality)", "os": "lower(a.os)",
 	"ip": "asset_primary_ip(a.id)::inet", "last_seen": "a.last_seen_at", "updated": "a.updated_at",
 	"health": "array_position(ARRAY['off','ok','unknown','warn','crit'], asset_health(a.id))", "warranty": "a.warranty_end",
+	"environment": "lower(a.environment)",
+	"vulns":       "(asset_vuln_counts(a.id))[1]*1000000 + (asset_vuln_counts(a.id))[2]*1000 + (asset_vuln_counts(a.id))[3]",
 }
 
 // GET /api/assets?q=&type=&status=&site=&tag=&health=&source=&issue=&sort=&dir=&limit=&offset=
@@ -81,10 +88,24 @@ func (s *Server) listAssets(w http.ResponseWriter, r *http.Request) error {
 		} else {
 			args = append(args, "%"+escapeLike(v)+"%")
 			n := "$" + strconv.Itoa(len(args))
-			where = append(where, strings.ReplaceAll(`(a.name ILIKE $N OR a.hostname ILIKE $N OR a.fqdn ILIKE $N OR a.serial ILIKE $N OR a.owner ILIKE $N OR a.os ILIKE $N OR EXISTS(SELECT 1 FROM unnest(a.tags) t WHERE t ILIKE $N))`, "$N", n))
+			where = append(where, strings.ReplaceAll(`(a.name ILIKE $N OR a.hostname ILIKE $N OR a.fqdn ILIKE $N OR a.serial ILIKE $N OR a.owner ILIKE $N OR a.os ILIKE $N OR a.environment ILIKE $N OR a.url ILIKE $N OR EXISTS(SELECT 1 FROM unnest(a.tags) t WHERE t ILIKE $N))`, "$N", n))
 		}
 	}
-	for _, f := range []struct{ param, col string }{{"type", "a.type"}, {"status", "a.status"}, {"criticality", "a.criticality"}} {
+	switch q.Get("class") {
+	case "application":
+		where = append(where, "a.type='application'")
+	case "infrastructure":
+		where = append(where, "a.type<>'application'")
+	}
+	if v := q.Get("vulns"); v != "" {
+		i := map[string]int{"critical": 1, "high": 2, "medium": 3, "low": 4}[v]
+		if i == 0 {
+			where = append(where, "(SELECT sum(x) FROM unnest(asset_vuln_counts(a.id)) x) > 0")
+		} else {
+			add(`(asset_vuln_counts(a.id))[?::int] > 0`, i)
+		}
+	}
+	for _, f := range []struct{ param, col string }{{"type", "a.type"}, {"status", "a.status"}, {"criticality", "a.criticality"}, {"environment", "a.environment"}} {
 		if v := q.Get(f.param); v != "" {
 			add(f.col+` = ANY(?)`, strings.Split(v, ","))
 		}
@@ -315,6 +336,8 @@ type assetInput struct {
 	PurchaseDate *string            `json:"purchase_date"`
 	WarrantyEnd  *string            `json:"warranty_end"`
 	EOLDate      *string            `json:"eol_date"`
+	Environment  *string            `json:"environment"`
+	URL          *string            `json:"url"`
 }
 
 func (in *assetInput) fields() (map[string]any, error) {
@@ -336,9 +359,15 @@ func (in *assetInput) fields() (map[string]any, error) {
 		n int
 	}{{"name", in.Name, 200}, {"type", in.Type, 30}, {"status", in.Status, 30}, {"hostname", in.Hostname, 253}, {"fqdn", in.FQDN, 253},
 		{"vendor", in.Vendor, 100}, {"model", in.Model, 100}, {"serial", in.Serial, 100}, {"os", in.OS, 100}, {"os_version", in.OSVersion, 100},
-		{"owner", in.Owner, 200}, {"criticality", in.Criticality, 20}, {"notes", in.Notes, 20000}} {
+		{"owner", in.Owner, 200}, {"criticality", in.Criticality, 20}, {"notes", in.Notes, 20000},
+		{"environment", in.Environment, 100}, {"url", in.URL, 500}} {
 		if err := str(x.k, x.v, x.n); err != nil {
 			return nil, err
+		}
+	}
+	if u, ok := f["url"].(string); ok && u != "" {
+		if p, err := url.Parse(u); err != nil || (p.Scheme != "https" && p.Scheme != "http") || p.Host == "" {
+			return nil, errBad("invalid_url", "url must start with http:// or https://")
 		}
 	}
 	if n, ok := f["name"]; ok && n == "" {
@@ -384,7 +413,7 @@ func (in *assetInput) fields() (map[string]any, error) {
 }
 
 var assetCols = []string{"name", "type", "status", "hostname", "fqdn", "vendor", "model", "serial", "os", "os_version", "site_id", "owner",
-	"criticality", "tags", "custom", "notes", "purchase_date", "warranty_end", "eol_date"}
+	"criticality", "tags", "custom", "notes", "purchase_date", "warranty_end", "eol_date", "environment", "url"}
 
 func (s *Server) createAsset(w http.ResponseWriter, r *http.Request) error {
 	var in assetInput

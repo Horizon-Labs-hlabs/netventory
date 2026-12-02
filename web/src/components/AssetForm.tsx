@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ASSET_STATUS, ASSET_TYPES, CRITICALITY, get, patch, post, type Asset, type Site } from "../lib/api";
+import { ALL_ASSET_TYPES, ASSET_STATUS, CRITICALITY, get, patch, post, type Asset, type Site } from "../lib/api";
 import { errMsg, parseTags } from "../lib/util";
 import { Button, ErrorBox, Field, Modal, toast } from "./ui";
 
@@ -30,15 +30,16 @@ export function SiteSelect({ value, onChange, allowEmpty = true }: { value: stri
 
 type F = Record<string, string>;
 const textFields = ["hostname", "fqdn", "vendor", "model", "serial", "os", "os_version", "owner"] as const;
+const appFields = ["owner", "environment", "url"] as const;
 
-export function AssetForm({ open, onClose, asset, onSaved }: { open: boolean; onClose: () => void; asset?: Asset; onSaved?: (id: string) => void }) {
+export function AssetForm({ open, onClose, asset, onSaved, defaultType = "server" }: { open: boolean; onClose: () => void; asset?: Asset; onSaved?: (id: string) => void; defaultType?: string }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const init = (): F => ({
-    name: asset?.name ?? "", type: asset?.type ?? "server", status: asset?.status ?? "active", criticality: asset?.criticality ?? "medium",
+    name: asset?.name ?? "", type: asset?.type ?? defaultType, status: asset?.status ?? "active", criticality: asset?.criticality ?? "medium",
     site_id: asset?.site_id ?? "", tags: (asset?.tags ?? []).join(", "), notes: asset?.notes ?? "",
     purchase_date: asset?.purchase_date?.slice(0, 10) ?? "", warranty_end: asset?.warranty_end?.slice(0, 10) ?? "", eol_date: asset?.eol_date?.slice(0, 10) ?? "",
-    ...Object.fromEntries(textFields.map((k) => [k, (asset?.[k] as string) ?? ""])),
+    ...Object.fromEntries([...textFields, ...appFields].map((k) => [k, (asset?.[k] as string) ?? ""])),
   });
   const [f, setF] = useState<F>(init);
   const [key, setKey] = useState(asset?.id ?? "new");
@@ -47,9 +48,12 @@ export function AssetForm({ open, onClose, asset, onSaved }: { open: boolean; on
   const [busy, setBusy] = useState(false);
   const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
+  const isApp = f.type === "application";
   const save = async () => {
     setErr(null); setBusy(true);
     const body: Record<string, unknown> = { ...f, site_id: f.site_id || "", tags: parseTags(f.tags) };
+    if (!asset && isApp) for (const k of textFields) if (k !== "owner") delete body[k];
+    if (!asset && !isApp) { delete body.environment; delete body.url; }
     if (asset) { // only send changed fields: unchanged fields stay unlocked for data sources
       const before = init();
       for (const k of Object.keys(body)) if (k !== "tags" && body[k] === before[k]) delete body[k];
@@ -66,14 +70,14 @@ export function AssetForm({ open, onClose, asset, onSaved }: { open: boolean; on
   };
 
   return (
-    <Modal open={open} onClose={onClose} wide title={asset ? `${t("common.edit")}: ${asset.name}` : t("assets.new")}
+    <Modal open={open} onClose={onClose} wide title={asset ? `${t("common.edit")}: ${asset.name}` : t(defaultType === "application" ? "apps.new" : "assets.new")}
       footer={<><Button onClick={onClose}>{t("common.cancel")}</Button><Button variant="primary" loading={busy} onClick={save}>{t("common.save")}</Button></>}>
       <div className="flex flex-col gap-4">
         <ErrorBox error={err} />
         <div className="grid gap-4 md:grid-cols-[2fr_1fr_1fr_1fr]">
           <Field label={t("field.name") + " *"}><input className="input" autoFocus value={f.name} onChange={set("name")} /></Field>
           <Field label={t("field.type")}>
-            <select className="input" value={f.type} onChange={set("type")}>{ASSET_TYPES.map((x) => <option key={x} value={x}>{t(`assetType.${x}`)}</option>)}</select>
+            <select className="input" value={f.type} onChange={set("type")}>{ALL_ASSET_TYPES.map((x) => <option key={x} value={x}>{t(`assetType.${x}`)}</option>)}</select>
           </Field>
           <Field label={t("field.status")}>
             <select className="input" value={f.status} onChange={set("status")}>{ASSET_STATUS.map((x) => <option key={x} value={x}>{t(`assetStatus.${x}`)}</option>)}</select>
@@ -82,9 +86,15 @@ export function AssetForm({ open, onClose, asset, onSaved }: { open: boolean; on
             <select className="input" value={f.criticality} onChange={set("criticality")}>{CRITICALITY.map((x) => <option key={x} value={x}>{t(`criticality.${x}`)}</option>)}</select>
           </Field>
         </div>
-        <div className="grid gap-4 md:grid-cols-4">
-          {textFields.map((k) => <Field key={k} label={t(`field.${k}`)}><input className="input" value={f[k]} onChange={set(k)} /></Field>)}
-        </div>
+        {isApp ? (
+          <div className="grid gap-4 md:grid-cols-[1fr_1fr_2fr]">
+            {appFields.map((k) => <Field key={k} label={t(`field.${k}`)}><input className="input" value={f[k]} onChange={set(k)} placeholder={k === "url" ? "https://app.example.com" : undefined} /></Field>)}
+          </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-4">
+            {textFields.map((k) => <Field key={k} label={t(`field.${k}`)}><input className="input" value={f[k]} onChange={set(k)} /></Field>)}
+          </div>
+        )}
         <div className="grid gap-4 md:grid-cols-[2fr_2fr]">
           <Field label={t("field.site")}><SiteSelect value={f.site_id || null} onChange={(v) => setF({ ...f, site_id: v ?? "" })} /></Field>
           <Field label={t("field.tags")} hint={t("field.tagsHint")}><input className="input" value={f.tags} onChange={set("tags")} /></Field>

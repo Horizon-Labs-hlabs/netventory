@@ -201,7 +201,9 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 		{"no_owner", "info", "/assets?issue=no_owner",
 			`SELECT id::text AS id, name AS label, type AS sub FROM assets WHERE owner='' AND status='active' ORDER BY name`, nil},
 		{"no_site", "info", "/assets?issue=no_site",
-			`SELECT id::text AS id, name AS label, type AS sub FROM assets WHERE site_id IS NULL AND status='active' ORDER BY name`, nil},
+			`SELECT id::text AS id, name AS label, type AS sub FROM assets WHERE site_id IS NULL AND status='active' AND type NOT IN ('application','cluster') ORDER BY name`, nil},
+		{"vuln_critical", "crit", "/vulnerabilities?severity=critical",
+			`SELECT a.id::text AS id, a.name AS label, (asset_vuln_counts(a.id))[1]::text || ' CVE' AS sub FROM assets a WHERE a.status<>'decommissioned' AND (asset_vuln_counts(a.id))[1] > 0 ORDER BY (asset_vuln_counts(a.id))[1] DESC, a.name`, nil},
 		{"connector_error", "crit", "/sources",
 			`SELECT id::text AS id, name AS label, left(last_error, 120) AS sub FROM connectors WHERE enabled AND last_error<>'' ORDER BY name`, nil},
 	}

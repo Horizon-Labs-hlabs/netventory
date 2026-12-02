@@ -370,14 +370,6 @@ func (c *Client) Status(ctx context.Context) ([]connector.Status, error) {
 // wazuh-states-vulnerabilities-* index (Wazuh 4.8+).
 func (c *Client) vulnerabilities(ctx context.Context) (map[string]map[string]int, error) {
 	body := []byte(`{"size":0,"aggs":{"agents":{"terms":{"field":"agent.id","size":50000},"aggs":{"sev":{"terms":{"field":"vulnerability.severity","size":10}}}}}}`)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.indexer+"/wazuh-states-vulnerabilities-*/_search", bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if c.iuser != "" {
-		req.SetBasicAuth(c.iuser, c.ipass)
-	}
 	var res struct {
 		Aggregations struct {
 			Agents struct {
@@ -393,7 +385,7 @@ func (c *Client) vulnerabilities(ctx context.Context) (map[string]map[string]int
 			} `json:"agents"`
 		} `json:"aggregations"`
 	}
-	if err := connector.DoJSON(c.http, req, &res); err != nil {
+	if err := c.search(ctx, body, &res); err != nil {
 		return nil, err
 	}
 	out := map[string]map[string]int{}
@@ -407,4 +399,91 @@ func (c *Client) vulnerabilities(ctx context.Context) (map[string]map[string]int
 	return out, nil
 }
 
-var _ = json.Marshal
+func (c *Client) search(ctx context.Context, body []byte, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.indexer+"/wazuh-states-vulnerabilities-*/_search", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if c.iuser != "" {
+		req.SetBasicAuth(c.iuser, c.ipass)
+	}
+	return connector.DoJSON(c.http, req, out)
+}
+
+const vulnPage = 5000
+
+// Vulnerabilities returns every finding of the vulnerability detector from
+// the indexer, paged with search_after over a stable sort.
+func (c *Client) Vulnerabilities(ctx context.Context) ([]connector.Vuln, error) {
+	if c.indexer == "" {
+		return nil, connector.ErrNotConfigured
+	}
+	type hit struct {
+		Sort   []any `json:"sort"`
+		Source struct {
+			Agent struct {
+				ID string `json:"id"`
+			} `json:"agent"`
+			Package struct {
+				Name    string `json:"name"`
+				Version string `json:"version"`
+				Path    string `json:"path"`
+			} `json:"package"`
+			Vulnerability struct {
+				ID          string `json:"id"`
+				Severity    string `json:"severity"`
+				Description string `json:"description"`
+				Score       struct {
+					Base *float32 `json:"base"`
+				} `json:"score"`
+			} `json:"vulnerability"`
+		} `json:"_source"`
+	}
+	var out []connector.Vuln
+	var after []any
+	for range 200 { // at most 1M findings
+		q := map[string]any{
+			"size":    vulnPage,
+			"_source": []string{"agent.id", "package.name", "package.version", "package.path", "vulnerability.id", "vulnerability.severity", "vulnerability.description", "vulnerability.score.base"},
+			"sort":    []map[string]string{{"agent.id": "asc"}, {"vulnerability.id": "asc"}, {"package.name": "asc"}, {"package.version": "asc"}},
+			"query":   map[string]any{"match_all": map[string]any{}},
+		}
+		if after != nil {
+			q["search_after"] = after
+		}
+		body, _ := json.Marshal(q)
+		var res struct {
+			Hits struct {
+				Hits []hit `json:"hits"`
+			} `json:"hits"`
+		}
+		if err := c.search(ctx, body, &res); err != nil {
+			return nil, err
+		}
+		for _, h := range res.Hits.Hits {
+			s := h.Source
+			v := connector.Vuln{ExternalID: s.Agent.ID, CVE: s.Vulnerability.ID, Severity: s.Vulnerability.Severity,
+				Package: s.Package.Name, Version: s.Package.Version, Title: firstLine(s.Vulnerability.Description, 300), Target: s.Package.Path}
+			if s.Vulnerability.Score.Base != nil {
+				v.CVSS = *s.Vulnerability.Score.Base
+			}
+			out = append(out, v)
+		}
+		if len(res.Hits.Hits) < vulnPage {
+			return out, nil
+		}
+		after = res.Hits.Hits[len(res.Hits.Hits)-1].Sort
+	}
+	return out, nil
+}
+
+func firstLine(s string, n int) string {
+	if i := strings.IndexAny(s, "\r\n"); i >= 0 {
+		s = s[:i]
+	}
+	if r := []rune(s); len(r) > n {
+		s = string(r[:n]) + "…"
+	}
+	return s
+}

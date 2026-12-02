@@ -1,9 +1,9 @@
 import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Box, Cloud, Container, Cpu, Flame, HardDrive, Laptop, Loader2, Monitor, Network, Phone, Printer, Router, Server, Shield, Wifi, X,
+  AppWindow, Box, Cloud, Container, Cpu, Flame, HardDrive, Laptop, Loader2, Monitor, Network, Phone, Printer, Router, Server, Shield, Ship, Wifi, X,
 } from "lucide-react";
-import type { Health } from "../lib/api";
+import type { Health, Severity } from "../lib/api";
 import { cx } from "../lib/util";
 
 // ---------------------------------------------------------------- Button
@@ -76,10 +76,40 @@ export function Badge({ children, tone = "neutral", className }: { children: Rea
   return <span className={cx("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px] font-medium", tones[tone], className)}>{children}</span>;
 }
 
-const sourceStyle: Record<string, string> = {
-  proxmox: "#e57000", vcenter: "#1d6fb8", checkmk: "#15a05a", wazuh: "#3595f6", manual: "#8a9693",
+// ---------------------------------------------------------------- Vulnerabilities
+
+const sevCls: Record<Severity, string> = {
+  critical: "bg-crit text-white", high: "bg-crit/14 text-[#c2412a] dark:text-crit", medium: "bg-warn/15 text-[#9a6a00] dark:text-warn",
+  low: "bg-soft text-fg-soft border border-line", unknown: "bg-transparent border border-dashed border-line text-fg-soft",
 };
-const sourceShort: Record<string, string> = { proxmox: "PVE", vcenter: "vC", checkmk: "CMK", wazuh: "WZ" };
+export function SeverityBadge({ s, cvss }: { s: Severity; cvss?: number | null }) {
+  const { t } = useTranslation();
+  return (
+    <span className={cx("inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-bold font-head uppercase tracking-wide", sevCls[s])}>
+      {t(`vuln.sev.${s}`)}{cvss != null && <span className="font-mono font-medium normal-case opacity-80">{cvss.toFixed(1)}</span>}
+    </span>
+  );
+}
+
+// Compact "critical · high · medium · low" counter.
+export function VulnCounts({ v }: { v: [number, number, number, number] | null | undefined }) {
+  const { t } = useTranslation();
+  if (!v || v.every((x) => x === 0)) return <span className="text-fg-soft">–</span>;
+  const tones = ["bg-crit text-white", "bg-crit/14 text-[#c2412a] dark:text-crit", "bg-warn/15 text-[#9a6a00] dark:text-warn", "bg-soft text-fg-soft"];
+  const keys = ["critical", "high", "medium", "low"] as const;
+  return (
+    <span className="inline-flex gap-1">
+      {v.map((n, i) => n > 0 && (
+        <span key={i} title={t(`vuln.sev.${keys[i]}`)} className={cx("min-w-[22px] rounded px-1 text-center font-mono text-[11px] font-semibold", tones[i])}>{n}</span>
+      ))}
+    </span>
+  );
+}
+
+const sourceStyle: Record<string, string> = {
+  proxmox: "#e57000", vcenter: "#1d6fb8", checkmk: "#15a05a", wazuh: "#3595f6", rancher: "#0075a8", manual: "#8a9693",
+};
+const sourceShort: Record<string, string> = { proxmox: "PVE", vcenter: "vC", checkmk: "CMK", wazuh: "WZ", rancher: "RCH" };
 
 export function SourceChip({ kind, full = false }: { kind: string; full?: boolean }) {
   const { t } = useTranslation();
@@ -96,7 +126,7 @@ export function SourceChip({ kind, full = false }: { kind: string; full?: boolea
 
 const typeIcons: Record<string, typeof Server> = {
   server: Server, vm: Box, hypervisor: Cpu, client: Laptop, switch: Network, router: Router, firewall: Flame, access_point: Wifi,
-  storage: HardDrive, printer: Printer, iot: Cpu, phone: Phone, container: Container, cloud_resource: Cloud, other: Monitor,
+  storage: HardDrive, printer: Printer, iot: Cpu, phone: Phone, container: Container, cloud_resource: Cloud, cluster: Ship, application: AppWindow, other: Monitor,
 };
 export function TypeIcon({ type, size = 16, className }: { type: string; size?: number; className?: string }) {
   const I = typeIcons[type] ?? Shield;

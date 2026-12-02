@@ -9,9 +9,9 @@ import { useAuth } from "../lib/auth";
 import { ago, cx } from "../lib/util";
 import { AssetForm, SiteSelect } from "../components/AssetForm";
 import { CsvImport } from "../components/CsvImport";
-import { Badge, Button, Empty, ErrorBox, HealthBadge, PageHeader, SourceChip, Spinner, TypeIcon } from "../components/ui";
+import { Badge, Button, Empty, ErrorBox, HealthBadge, PageHeader, SourceChip, Spinner, TypeIcon, VulnCounts } from "../components/ui";
 
-const ALL_COLS = ["health", "type", "ip", "os", "site", "owner", "criticality", "sources", "status", "last_seen", "serial", "vendor", "tags", "warranty"] as const;
+const ALL_COLS = ["health", "type", "ip", "os", "site", "owner", "criticality", "vulns", "sources", "status", "last_seen", "serial", "vendor", "tags", "warranty"] as const;
 type Col = (typeof ALL_COLS)[number];
 const DEFAULT_COLS: Col[] = ["health", "type", "ip", "os", "site", "owner", "sources", "last_seen"];
 const PAGE = 100;
@@ -41,7 +41,7 @@ export function AssetsPage() {
   const params = sp.toString();
   const list = useQuery({
     queryKey: ["assets", params],
-    queryFn: () => get<{ total: number; items: Asset[] }>(`/assets?limit=${PAGE}&${params}`),
+    queryFn: () => get<{ total: number; items: Asset[] }>(`/assets?limit=${PAGE}${sp.get("type") ? "" : "&class=infrastructure"}&${params}`),
     placeholderData: keepPreviousData,
   });
 
@@ -61,7 +61,7 @@ export function AssetsPage() {
   const offset = Number(sp.get("offset") ?? 0);
   const filtersActive = ["type", "status", "health", "site", "source", "missing_source", "issue", "tag", "prefix", "q"].some((k) => sp.get(k));
 
-  const sortable: Partial<Record<Col | "name", string>> = { health: "health", type: "type", ip: "ip", os: "os", site: "site", owner: "owner", criticality: "criticality", status: "status", last_seen: "last_seen", warranty: "warranty" };
+  const sortable: Partial<Record<Col | "name", string>> = { health: "health", type: "type", ip: "ip", os: "os", site: "site", owner: "owner", criticality: "criticality", vulns: "vulns", status: "status", last_seen: "last_seen", warranty: "warranty" };
   const header = (c: Col | "name", label: string) => {
     const s = sortable[c] ?? (c === "name" ? "name" : undefined);
     if (!s) return <th key={c}>{label}</th>;
@@ -73,7 +73,7 @@ export function AssetsPage() {
       </th>
     );
   };
-  const colLabel = (c: Col) => c === "ip" ? t("field.primary_ip") : c === "warranty" ? t("field.warranty_end") : t(`field.${c}`);
+  const colLabel = (c: Col) => c === "ip" ? t("field.primary_ip") : c === "warranty" ? t("field.warranty_end") : c === "vulns" ? t("nav.vulns") : t(`field.${c}`);
 
   const chips = useMemo(() => {
     const out: { k: string; label: string }[] = [];
@@ -115,7 +115,7 @@ export function AssetsPage() {
         </select>
         <select className="input !w-auto" value={sp.get("source") ?? ""} onChange={(e) => setParam("source", e.target.value)}>
           <option value="">{t("assets.filterSource")}: {t("common.all")}</option>
-          {["proxmox", "vcenter", "checkmk", "wazuh"].map((x) => <option key={x} value={x}>{t(`sources.kinds.${x}`)}</option>)}
+          {["proxmox", "vcenter", "checkmk", "wazuh", "rancher"].map((x) => <option key={x} value={x}>{t(`sources.kinds.${x}`)}</option>)}
           <option value="manual">{t("assets.manual")}</option>
         </select>
         <div className="w-[190px]"><SiteSelect value={sp.get("site")} onChange={(v) => setParam("site", v)} /></div>
@@ -195,6 +195,7 @@ function cell(a: Asset, c: Col, t: TFunction) {
     case "owner": return a.owner || <span className="text-fg-soft">–</span>;
     case "criticality": return <Badge tone={a.criticality === "critical" ? "crit" : a.criticality === "high" ? "warn" : "neutral"}>{t(`criticality.${a.criticality}`)}</Badge>;
     case "sources": return <span className="flex flex-wrap gap-1">{a.sources.length ? a.sources.map((s) => <SourceChip key={s} kind={s} />) : <span className="text-[12px] text-fg-soft">{t("rel.manual")}</span>}</span>;
+    case "vulns": return <VulnCounts v={a.vulns} />;
     case "status": return <Badge tone={a.status === "active" ? "brand" : "neutral"}>{t(`assetStatus.${a.status}`)}</Badge>;
     case "last_seen": return <span className="whitespace-nowrap text-[12.5px] text-fg-soft">{a.last_seen_at ? ago(a.last_seen_at) : "–"}</span>;
     case "serial": return <span className="font-mono text-[12px]">{a.serial || "–"}</span>;

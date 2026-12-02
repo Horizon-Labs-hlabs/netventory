@@ -170,12 +170,14 @@ func (e *Engine) tick(ctx context.Context) {
 }
 
 type runStats struct {
-	Records   int `json:"records"`
-	Created   int `json:"created"`
-	Linked    int `json:"linked"`
-	Suggested int `json:"suggested"`
-	Gone      int `json:"gone"`
-	Updated   int `json:"updated"`
+	Records   int    `json:"records"`
+	Created   int    `json:"created"`
+	Linked    int    `json:"linked"`
+	Suggested int    `json:"suggested"`
+	Gone      int    `json:"gone"`
+	Updated   int    `json:"updated"`
+	Vulns     *int   `json:"vulnerabilities,omitempty"`
+	VulnError string `json:"vulnerability_error,omitempty"`
 }
 
 func (e *Engine) startRun(ctx context.Context, id, kind string) int64 {
@@ -206,7 +208,7 @@ func truncate(s string, n int) string {
 	return s
 }
 
-var validTypes = []string{"server", "vm", "client", "switch", "router", "firewall", "access_point", "storage", "printer", "iot", "cloud_resource", "hypervisor", "container", "phone", "other"}
+var validTypes = []string{"server", "vm", "client", "switch", "router", "firewall", "access_point", "storage", "printer", "iot", "cloud_resource", "hypervisor", "container", "phone", "cluster", "application", "other"}
 
 // RunInventory fetches all records of a source and reconciles them.
 func (e *Engine) RunInventory(ctx context.Context, id string) (err error) {
@@ -380,6 +382,17 @@ func (e *Engine) RunInventory(ctx context.Context, id string) (err error) {
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
+	if vs, ok := conn.(connector.VulnSource); ok {
+		n, verr := e.syncVulns(cctx, id, vs)
+		switch {
+		case errors.Is(verr, connector.ErrNotConfigured):
+		case verr != nil:
+			stats.VulnError = truncate(verr.Error(), 300)
+			slog.Warn("vulnerability sync failed", "connector", c.Name, "err", verr)
+		default:
+			stats.Vulns = &n
+		}
+	}
 	audit.Log(ctx, e.db, audit.System, "connector.inventory", "connector", id, c.Name, stats)
 	if n, err := e.FindDuplicates(ctx); err == nil && n > 0 {
 		stats.Suggested += n
@@ -406,9 +419,9 @@ func createAssetFromRecord(ctx context.Context, tx pgx.Tx, r connector.Record) (
 		name = r.ExternalID
 	}
 	var id string
-	err := tx.QueryRow(ctx, `INSERT INTO assets(name, type, hostname, fqdn, vendor, model, serial, os, os_version, last_seen_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now()) RETURNING id::text`,
-		truncate(name, 200), r.Type, r.Hostname, r.FQDN, r.Vendor, r.Model, r.Serial, r.OS, r.OSVersion).Scan(&id)
+	err := tx.QueryRow(ctx, `INSERT INTO assets(name, type, hostname, fqdn, vendor, model, serial, os, os_version, environment, url, last_seen_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, now()) RETURNING id::text`,
+		truncate(name, 200), r.Type, r.Hostname, r.FQDN, r.Vendor, r.Model, r.Serial, r.OS, r.OSVersion, truncate(r.Environment, 100), truncate(r.AppURL, 500)).Scan(&id)
 	return id, err
 }
 
@@ -535,9 +548,9 @@ func loadPriorities(ctx context.Context, q pgx.Tx) map[string][]string {
 func recompute(ctx context.Context, tx pgx.Tx, assetID string, prio map[string][]string) (bool, error) {
 	cur := map[string]string{}
 	var locked []string
-	var name, typ, host, fqdn, vendor, model, serial, os, osv string
-	err := tx.QueryRow(ctx, `SELECT name, type, hostname, fqdn, vendor, model, serial, os, os_version, locked_fields FROM assets WHERE id=$1 FOR UPDATE`, assetID).
-		Scan(&name, &typ, &host, &fqdn, &vendor, &model, &serial, &os, &osv, &locked)
+	var name, typ, host, fqdn, vendor, model, serial, os, osv, env, appURL string
+	err := tx.QueryRow(ctx, `SELECT name, type, hostname, fqdn, vendor, model, serial, os, os_version, environment, url, locked_fields FROM assets WHERE id=$1 FOR UPDATE`, assetID).
+		Scan(&name, &typ, &host, &fqdn, &vendor, &model, &serial, &os, &osv, &env, &appURL, &locked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -545,6 +558,7 @@ func recompute(ctx context.Context, tx pgx.Tx, assetID string, prio map[string][
 		return false, err
 	}
 	cur["name"], cur["type"], cur["hostname"], cur["fqdn"], cur["vendor"], cur["model"], cur["serial"], cur["os"], cur["os_version"] = name, typ, host, fqdn, vendor, model, serial, os, osv
+	cur["environment"], cur["url"] = env, appURL
 	rows, err := tx.Query(ctx, `SELECT c.kind, s.data FROM source_records s JOIN connectors c ON c.id=s.connector_id WHERE s.asset_id=$1 AND NOT s.gone`, assetID)
 	if err != nil {
 		return false, err
@@ -574,9 +588,11 @@ func recompute(ctx context.Context, tx pgx.Tx, assetID string, prio map[string][
 		}
 	}
 	_, err = tx.Exec(ctx, `UPDATE assets SET name=$2, type=$3, hostname=$4, fqdn=$5, vendor=$6, model=$7, serial=$8, os=$9, os_version=$10,
+		environment=$12, url=$13,
 		last_seen_at=(SELECT max(last_seen_at) FROM source_records WHERE asset_id=$1 AND NOT gone),
 		updated_at=CASE WHEN $11 THEN now() ELSE updated_at END WHERE id=$1`,
-		assetID, truncate(out["name"], 200), out["type"], out["hostname"], out["fqdn"], out["vendor"], out["model"], out["serial"], out["os"], out["os_version"], changed)
+		assetID, truncate(out["name"], 200), out["type"], out["hostname"], out["fqdn"], out["vendor"], out["model"], out["serial"], out["os"], out["os_version"], changed,
+		truncate(out["environment"], 100), truncate(out["url"], 500))
 	return changed, err
 }
 

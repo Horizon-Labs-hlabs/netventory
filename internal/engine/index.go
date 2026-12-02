@@ -23,7 +23,7 @@ type queryer interface {
 
 func loadIndex(ctx context.Context, q queryer) (*index, error) {
 	idx := &index{ids: map[string]reconcile.Identity{}, keys: map[string][]string{}}
-	rows, err := q.Query(ctx, `SELECT a.id::text, a.name, a.hostname, a.fqdn, a.serial,
+	rows, err := q.Query(ctx, `SELECT a.id::text, a.type, a.name, a.hostname, a.fqdn, a.serial,
 		coalesce((SELECT array_agg(i.mac::text) FROM interfaces i WHERE i.asset_id=a.id AND i.mac IS NOT NULL AND i.source_record_id IS NULL), '{}'),
 		coalesce((SELECT array_agg(host(ip.address)) FROM ip_addresses ip WHERE ip.asset_id=a.id AND ip.source_record_id IS NULL), '{}')
 		FROM assets a`)
@@ -32,13 +32,13 @@ func loadIndex(ctx context.Context, q queryer) (*index, error) {
 	}
 	base := map[string]reconcile.Identity{}
 	for rows.Next() {
-		var id, name, host, fqdn, serial string
+		var id, typ, name, host, fqdn, serial string
 		var macs, ips []string
-		if err := rows.Scan(&id, &name, &host, &fqdn, &serial, &macs, &ips); err != nil {
+		if err := rows.Scan(&id, &typ, &name, &host, &fqdn, &serial, &macs, &ips); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		r := connector.Record{Name: name, Hostname: host, FQDN: fqdn, Serial: serial, IPs: ips}
+		r := connector.Record{Type: typ, Name: name, Hostname: host, FQDN: fqdn, Serial: serial, IPs: ips}
 		for _, m := range macs {
 			r.Interfaces = append(r.Interfaces, connector.Interface{MAC: m})
 		}

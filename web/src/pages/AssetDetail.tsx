@@ -2,18 +2,19 @@ import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Combine, Eye, EyeOff, GitBranch, Lock, Pencil, Plus, Scissors, Star, Trash2, Zap } from "lucide-react";
+import { ArrowLeft, Combine, ExternalLink, Eye, EyeOff, GitBranch, Lock, Pencil, Plus, Scissors, Star, Trash2, Zap } from "lucide-react";
 import { RELATION_TYPES, del, get, patch, post, type Asset, type AssetDetail, type AuditEntry, type Health, type Prefix, type SourceRecord } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ago, cx, errMsg, fmtDate } from "../lib/util";
 import { AssetForm } from "../components/AssetForm";
 import { AssetPicker } from "../components/AssetPicker";
 import { StatusPanel } from "../components/Monitoring";
+import { AssetVulnsTab } from "./Vulnerabilities";
 import {
   Badge, Button, Card, Copy, Empty, ErrorBox, Field, HealthBadge, HealthDot, KV, Modal, PageHeader, SourceChip, Spinner, Tabs, TypeIcon, toast, useConfirm,
 } from "../components/ui";
 
-type Tab = "overview" | "network" | "monitoring" | "relations" | "sources" | "history";
+type Tab = "overview" | "network" | "monitoring" | "vulns" | "relations" | "sources" | "history";
 
 export function AssetDetailPage() {
   const { id = "" } = useParams();
@@ -34,6 +35,7 @@ export function AssetDetailPage() {
   const a = d.asset;
   const statusRecords = d.records.filter((r) => r.status_state && !r.gone);
   const monRecords = statusRecords.filter((r) => r.kind === "checkmk" || r.kind === "wazuh");
+  const vulnTotal = (a.vulns ?? []).reduce((x, y) => x + y, 0);
 
   const remove = async () => {
     if (!(await confirm.ask(t("asset.deleteConfirm")))) return;
@@ -42,7 +44,9 @@ export function AssetDetailPage() {
 
   return (
     <>
-      <Link to="/assets" className="mb-3 inline-flex items-center gap-1 text-[12.5px] text-fg-soft hover:text-brand"><ArrowLeft size={14} /> {t("nav.assets")}</Link>
+      {a.type === "application"
+        ? <Link to="/applications" className="mb-3 inline-flex items-center gap-1 text-[12.5px] text-fg-soft hover:text-brand"><ArrowLeft size={14} /> {t("nav.applications")}</Link>
+        : <Link to="/assets" className="mb-3 inline-flex items-center gap-1 text-[12.5px] text-fg-soft hover:text-brand"><ArrowLeft size={14} /> {t("nav.assets")}</Link>}
       <PageHeader
         kicker={t(`assetType.${a.type}`)}
         title={<span className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-brand/12 text-brand"><TypeIcon type={a.type} size={22} /></span>{a.name}</span>}
@@ -56,6 +60,8 @@ export function AssetDetailPage() {
           <Badge tone={a.status === "active" ? "brand" : "neutral"}>{t(`assetStatus.${a.status}`)}</Badge>
           <Badge tone={a.criticality === "critical" ? "crit" : a.criticality === "high" ? "warn" : "neutral"}>{t("field.criticality")}: {t(`criticality.${a.criticality}`)}</Badge>
           {a.primary_ip && <span className="rounded-md border border-line px-2 py-0.5 text-[12.5px]"><Copy text={a.primary_ip} /></span>}
+          {a.environment && <Badge>{t("field.environment")}: {a.environment}</Badge>}
+          {a.url && <a href={a.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-[12.5px] hover:border-brand hover:text-brand">{a.url.replace(/^https?:\/\//, "")} <ExternalLink size={11} /></a>}
           {a.sources.map((s) => <SourceChip key={s} kind={s} full />)}
           {a.last_seen_at && <span className="text-[12px] text-fg-soft">{t("common.lastSeen")} {ago(a.last_seen_at)}</span>}
         </div>
@@ -71,6 +77,7 @@ export function AssetDetailPage() {
         { id: "overview", label: t("asset.overview") },
         { id: "network", label: t("asset.network"), badge: <Count n={d.ips.length} /> },
         { id: "monitoring", label: t("asset.monitoring"), badge: monRecords.length > 0 ? <HealthDot h={worst(monRecords.map((r) => r.status_state))} pulse={false} size={8} /> : undefined },
+        { id: "vulns", label: t("nav.vulns"), badge: vulnTotal > 0 ? <span className={cx("rounded-full px-1.5 text-[10.5px] font-semibold", a.vulns![0] > 0 ? "bg-crit text-white" : "bg-soft text-fg-soft")}>{vulnTotal}</span> : undefined },
         { id: "relations", label: t("asset.relations"), badge: <Count n={d.relations.length} /> },
         { id: "sources", label: t("asset.sourcesTab"), badge: <Count n={d.records.length} /> },
         { id: "history", label: t("asset.history") },
@@ -83,6 +90,7 @@ export function AssetDetailPage() {
           <div className="grid gap-5 lg:grid-cols-2">{[...monRecords, ...statusRecords.filter((r) => !monRecords.includes(r))].map((r) => <StatusPanel key={r.id} r={r} />)}</div>
         )
       )}
+      {tab === "vulns" && <AssetVulnsTab assetId={id} />}
       {tab === "relations" && <RelationsTab d={d} onRefresh={refresh} />}
       {tab === "sources" && <SourcesTab d={d} onRefresh={refresh} />}
       {tab === "history" && <HistoryTab id={id} />}
@@ -118,8 +126,20 @@ function Overview({ d, onRefresh, goMonitoring }: { d: AssetDetail; onRefresh: (
     </span>
   );
   const recs = d.records.filter((r) => r.status_state && !r.gone);
+  // Kubernetes details reported by Rancher (cluster, namespace, workloads …).
+  const appAttrs = Object.entries(d.records.find((r) => r.kind === "rancher" && !r.gone)?.data.attributes ?? {})
+    .filter(([k, v]) => v && ["cluster", "namespace", "replicas", "workloads", "images", "hosts"].includes(k));
   return (
     <div className="grid gap-5 lg:grid-cols-3">
+      {a.type === "application" ? (
+      <Card title={t("asset.identity")}>
+        <dl className="m-0">
+          <KV label={<L f="environment">{null}</L>}>{a.environment || "–"}</KV>
+          <KV label={<L f="url">{null}</L>}>{a.url ? <a href={a.url} target="_blank" rel="noopener noreferrer" className="break-all hover:text-brand">{a.url}</a> : "–"}</KV>
+          {appAttrs.map(([k, v]) => <KV key={k} label={t(`apps.attr.${k}`, { defaultValue: k })} mono={k !== "replicas"}>{v}</KV>)}
+        </dl>
+      </Card>
+      ) : (
       <Card title={t("asset.identity")}>
         <dl className="m-0">
           <KV label={<L f="hostname">{null}</L>} mono>{a.hostname || "–"}</KV>
@@ -129,6 +149,7 @@ function Overview({ d, onRefresh, goMonitoring }: { d: AssetDetail; onRefresh: (
           <KV label={<L f="os">{null}</L>}>{[a.os, a.os_version].filter(Boolean).join(" ") || "–"}</KV>
         </dl>
       </Card>
+      )}
       <Card title={t("asset.ownership")}>
         <dl className="m-0">
           <KV label={t("field.site")}>{a.site_id ? <Link className="hover:text-brand" to={`/assets?site=${a.site_id}`}>{a.site_name}</Link> : "–"}</KV>

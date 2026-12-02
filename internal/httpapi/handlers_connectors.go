@@ -17,6 +17,7 @@ var connectorSchema = map[string]struct{ secrets, options []string }{
 	"vcenter": {[]string{"username", "password"}, []string{"vrf_id"}},
 	"checkmk": {[]string{"username", "secret"}, []string{"vrf_id"}},
 	"wazuh":   {[]string{"username", "password", "indexer_username", "indexer_password"}, []string{"vrf_id", "indexer_url", "dashboard_url"}},
+	"rancher": {[]string{"token"}, []string{"vrf_id", "clusters", "exclude_namespaces"}},
 }
 
 type connectorRow struct {

@@ -3,7 +3,8 @@
 **Netventory** is an open-source asset management and IPAM tool by [Horizon Labs](https://hlabs.biz).
 One place for everything in your environment – servers, VMs, clients, switches, access points, firewalls,
 cloud resources – with their IP addresses, subnets, VLANs and how they depend on each other.
-Data stays current automatically through connectors to Proxmox VE, VMware vCenter, Checkmk and Wazuh.
+Business applications sit in the same model – with dependencies on clusters and hosts, health and vulnerabilities.
+Data stays current automatically through connectors to Proxmox VE, VMware vCenter, Checkmk, Wazuh and Rancher.
 
 ## Highlights
 
@@ -11,6 +12,11 @@ Data stays current automatically through connectors to Proxmox VE, VMware vCente
   stale assets, missing owner/site, connector errors, servers without Checkmk monitoring or Wazuh agent.
 - **Assets** – list with filters, columns, CSV import/export; detail page with network, relations,
   **monitoring & security** (Checkmk services/problems, Wazuh agent, SCA score, vulnerabilities), sources and history.
+- **Applications** – business applications as assets of their own: created by hand or read from Rancher/Kubernetes
+  (grouped by `app.kubernetes.io/part-of`, then `app.kubernetes.io/name`, otherwise per namespace), with environment, URL,
+  workloads, readiness and `runs_on` relations to their cluster and its nodes.
+- **Vulnerabilities** – every CVE from Wazuh (hosts) and the Trivy Operator (container images) in one view: by severity,
+  affected assets, fix availability; per-asset tab; risk acceptance with reason (audited).
 - **IPAM** – subnet tree with utilisation, address grid, *next free IP*, DHCP/reserved ranges, VLANs, VRFs, IPv4 + IPv6.
 - **Duplicate detection** – the same machine reported by vCenter, Checkmk and Wazuh becomes **one** asset
   (serial / BIOS UUID incl. VMware serial ↔ UUID, MAC, FQDN, hostname, IP). Uncertain matches land in a merge queue;
@@ -54,7 +60,11 @@ CLI: `netventory serve | migrate | healthcheck | create-admin <user> (password o
 | Proxmox VE 8/9 | API token, role `PVEAuditor` | nodes, QEMU VMs, LXC, guest-agent IPs, SMBIOS UUID, runs-on | power state, CPU/RAM |
 | VMware vCenter 7.0U2+ | user with read-only role (REST API) | clusters, ESXi hosts, VMs, BIOS UUID, guest IPs | power / connection state |
 | Checkmk 2.4+ | automation user, read-only role | hosts, addresses, labels | host state, service counts, open problems, ack/downtime |
-| Wazuh 4.x | API user with read-only policy (+ optional indexer user) | agents, hardware serial, OS, interfaces/IPs | agent state, keepalive, SCA score, vulnerabilities |
+| Wazuh 4.x | API user with read-only policy (+ optional indexer user) | agents, hardware serial, OS, interfaces/IPs, CVE findings (indexer) | agent state, keepalive, SCA score, vulnerabilities |
+| Rancher 2.7+ | API token of a user with read-only access to the clusters | clusters, nodes (system UUID, IPs), applications, Trivy `VulnerabilityReports` | cluster state, node readiness, workload readiness |
+
+Rancher: platform namespaces (`kube-*`, `cattle-*`, `fleet-*`, `cert-manager`, `ingress-nginx`, …) are skipped by default – override with
+the *exclude namespaces* option. Findings of skipped workloads are attached to the cluster asset.
 
 ## Development
 

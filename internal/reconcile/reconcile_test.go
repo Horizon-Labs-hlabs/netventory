@@ -93,3 +93,16 @@ func contains(s []string, v string) bool {
 	}
 	return false
 }
+
+// An application named like a host must never be matched with it.
+func TestLogicalNeverMatchesMachines(t *testing.T) {
+	app := FromRecord(connector.Record{Type: "application", Name: "shop"}, "a")
+	vm := FromRecord(connector.Record{Type: "vm", Name: "shop", Hostname: "shop", IPs: []string{"10.0.0.5"}}, "b")
+	if r := Compare(app, vm); r.Decision != None {
+		t.Fatalf("app vs vm: %+v", r)
+	}
+	manual := FromRecord(connector.Record{Type: "application", Name: "Shop"}, "")
+	if r := Compare(app, manual); r.Decision != Suggest {
+		t.Fatalf("app vs manual app: %+v", r)
+	}
+}

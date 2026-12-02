@@ -3,8 +3,8 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
-  Boxes, Cable, Combine, Globe, Grid3x3, Languages, LayoutDashboard, LogOut, MapPin, Menu, Moon, Network, PlugZap, ScrollText,
-  Search, Settings, Share2, Sun, SunMoon, UserCog, UserRound, Users, Waypoints, X,
+  AppWindow, Boxes, Cable, Combine, Globe, Grid3x3, Languages, LayoutDashboard, LogOut, MapPin, Menu, Moon, Network, PlugZap, ScrollText,
+  Search, ShieldAlert, Settings, Share2, Sun, SunMoon, UserCog, UserRound, Users, Waypoints, X,
 } from "lucide-react";
 import { get, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -92,9 +92,11 @@ export function Layout() {
           <Item to="/" end icon={<LayoutDashboard size={17} />}>{t("nav.dashboard")}</Item>
           <Item to="/map" icon={<Share2 size={17} />}>{t("nav.map")}</Item>
           <Item to="/heatmap" icon={<Grid3x3 size={17} />}>{t("nav.heatmap")}</Item>
+          <Item to="/vulnerabilities" icon={<ShieldAlert size={17} />}>{t("nav.vulns")}</Item>
         </Group>
         <Group label={t("assets.kicker")}>
           <Item to="/assets" icon={<Boxes size={17} />}>{t("nav.assets")}</Item>
+          <Item to="/applications" icon={<AppWindow size={17} />}>{t("nav.applications")}</Item>
           <Item to="/sites" icon={<MapPin size={17} />}>{t("nav.sites")}</Item>
           <Item to="/merge" icon={<Combine size={17} />} badge={dash.data?.counts.candidates}>{t("nav.merge")}</Item>
         </Group>

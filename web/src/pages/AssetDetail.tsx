@@ -113,6 +113,8 @@ function Overview({ d, onRefresh, goMonitoring }: { d: AssetDetail; onRefresh: (
   const { t } = useTranslation();
   const { can } = useAuth();
   const a = d.asset;
+  // One entry per subnet: an address reported by several sources appears once per source.
+  const prefixes = d.subnets.filter((s, i, all) => s.prefix && all.findIndex((o) => o.prefix?.id === s.prefix!.id) === i);
   const unlock = async (field: string) => {
     if (!can("editor")) return;
     try { await post(`/assets/${a.id}/unlock`, { field }); onRefresh(); } catch (e) { toast.err(errMsg(e)); }
@@ -158,9 +160,9 @@ function Overview({ d, onRefresh, goMonitoring }: { d: AssetDetail; onRefresh: (
           <KV label={t("field.criticality")}>{t(`criticality.${a.criticality}`)}</KV>
           <KV label={t("field.tags")}>{a.tags.length ? <span className="flex flex-wrap gap-1">{a.tags.map((x) => <Link key={x} to={`/assets?tag=${encodeURIComponent(x)}`}><Badge>#{x}</Badge></Link>)}</span> : "–"}</KV>
           <KV label={t("asset.subnet")}>
-            {d.subnets.filter((s) => s.prefix).length ? (
-              <span className="flex flex-col gap-0.5">{d.subnets.filter((s) => s.prefix).map((s) => (
-                <Link key={s.ip} to={`/ipam/prefixes/${s.prefix!.id}`} className="font-mono text-[12.5px] hover:text-brand">{s.prefix!.cidr}{s.prefix!.vlan_vid != null && <span className="text-fg-soft"> · VLAN {s.prefix!.vlan_vid}</span>}</Link>
+            {prefixes.length ? (
+              <span className="flex flex-col gap-0.5">{prefixes.map((s) => (
+                <Link key={s.prefix!.id} to={`/ipam/prefixes/${s.prefix!.id}`} className="font-mono text-[12.5px] hover:text-brand">{s.prefix!.cidr}{s.prefix!.vlan_vid != null && <span className="text-fg-soft"> · VLAN {s.prefix!.vlan_vid}</span>}</Link>
               ))}</span>
             ) : "–"}
           </KV>

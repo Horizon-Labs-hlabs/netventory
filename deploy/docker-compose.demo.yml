@@ -1,0 +1,40 @@
+# Demo override: a separate stack with generated sample data.
+#
+#   cd deploy && ./gen-secrets.sh            # once, if ./secrets does not exist yet
+#   docker compose -p netventory-demo -f docker-compose.yml -f docker-compose.demo.yml up -d
+#   docker compose -p netventory-demo -f docker-compose.yml -f docker-compose.demo.yml run --rm seed
+#   docker compose -p netventory-demo -f docker-compose.yml -f docker-compose.demo.yml exec -T app /netventory create-admin admin < password-file
+#   docker compose -p netventory-demo restart app    # leaves first-run setup mode
+#
+# Open http://127.0.0.1:8090. The scheduler is off: the demo connectors only
+# exist inside the seed run, the real ones would try to reach the fictional hosts.
+
+services:
+  app:
+    environment:
+      NV_COOKIE_SECURE: "false"
+      NV_DISABLE_SCHEDULER: "true"
+    ports: !override
+      - "${NV_DEMO_PORT:-127.0.0.1:8090}:8080"
+
+  seed:
+    image: golang:1.27-alpine
+    profiles: [seed]
+    depends_on:
+      db:
+        condition: service_healthy
+    working_dir: /src
+    command: ["go", "run", "./cmd/netventory-demo"]
+    environment:
+      NV_DB_HOST: db
+      NV_DB_PASSWORD_FILE: /run/secrets/db_password
+      NV_ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
+      GOFLAGS: -mod=readonly -buildvcs=false
+    secrets: [db_password, encryption_key]
+    volumes:
+      - ..:/src:ro
+      - gomod:/go/pkg/mod
+    networks: [backend, frontend]
+
+volumes:
+  gomod:

@@ -33,6 +33,7 @@ shows what needs attention. It ships as a single ~30 MB container next to Postgr
 ## Contents
 
 - [Features](#features)
+- [Screenshots](#screenshots)
 - [Why Netventory?](#why-netventory)
 - [Quick start (Docker Compose)](#quick-start-docker-compose)
 - [Kubernetes / Helm](#kubernetes--helm)
@@ -91,6 +92,23 @@ shows what needs attention. It ships as a single ~30 MB container next to Postgr
 - **OIDC single sign-on** (Microsoft Entra ID, Keycloak, authentik, …) with group-to-role mapping.
 - Roles *viewer*, *editor* and *admin*; **API tokens** with read/write scope and expiry; every change goes to an audit log.
 
+## Screenshots
+
+<p align="center"><img src="docs/screenshots/dashboard.png" alt="Netventory dashboard: assets, subnets and a list of everything that needs attention – IP conflicts, critical systems, CVEs, full subnets" width="100%"></p>
+
+| | |
+|---|---|
+| <img src="docs/screenshots/asset.png" alt="Asset detail with internal and external IP, merged sources (vCenter, Checkmk, Wazuh) and monitoring status"> | <img src="docs/screenshots/subnet.png" alt="Subnet detail with address grid, free ranges and next free IP (dark mode)"> |
+| **Asset detail** – one asset, merged from vCenter, Checkmk and Wazuh | **Subnet grid** – every address at a glance, next free IP (dark mode) |
+| <img src="docs/screenshots/dns.png" alt="DNS inventory with resolution and service checks, linked to applications, assets and subnets"> | <img src="docs/screenshots/vulnerabilities.png" alt="Vulnerabilities from Wazuh and the Trivy Operator by severity (dark mode)"> |
+| **DNS inventory** – resolution, service and certificate checks | **Vulnerabilities** – CVEs from Wazuh and Trivy (dark mode) |
+| <img src="docs/screenshots/monitoring.png" alt="Monitoring and security tab of an asset: Checkmk services and open problems, Wazuh agent, CVEs and CIS hardening score, Proxmox state"> | <img src="docs/screenshots/sources.png" alt="Data sources: Checkmk, Pi-hole, Proxmox VE, Rancher, Wazuh and VMware vCenter (dark mode)"> |
+| **Monitoring & security** – Checkmk, Wazuh and hypervisor status per asset | **Data sources** – read-only connectors, synced on a schedule (dark mode) |
+| <img src="docs/screenshots/heatmap.png" alt="Heatmap of subnets per site, coloured by health"> | |
+| **Heatmap** – health, utilisation, CVEs and coverage per subnet | |
+
+All screenshots show the fictional demo environment – see [Try it with demo data](#try-it-with-demo-data).
+
 ## Why Netventory?
 
 | | Netventory | Typical IPAM-only tool | Typical hardware ITAM | Spreadsheet |
@@ -124,6 +142,21 @@ Open <http://127.0.0.1:8080>, enter the one-time setup token and create the firs
 For production, put a TLS reverse proxy (Traefik, Caddy, nginx, …) in front and set `NV_BASE_URL` (required for OIDC)
 and `NV_TRUSTED_PROXIES`. Release images are published to `ghcr.io/horizon-labs-hlabs/netventory` for `linux/amd64` and
 `linux/arm64` and are signed with cosign.
+
+### Try it with demo data
+
+`cmd/netventory-demo` fills an empty database with a fictional company (three sites, ~120 assets, Proxmox, vCenter,
+Rancher, Checkmk, Wazuh and Pi-hole data, CVEs and DNS checks). It runs as a separate stack on port 8090:
+
+```bash
+cd deploy && ./gen-secrets.sh   # once
+docker compose -p netventory-demo -f docker-compose.yml -f docker-compose.demo.yml up -d
+docker compose -p netventory-demo -f docker-compose.yml -f docker-compose.demo.yml run --rm seed
+docker compose -p netventory-demo -f docker-compose.yml -f docker-compose.demo.yml exec -T app /netventory create-admin admin < my-password-file
+docker compose -p netventory-demo restart app
+```
+
+Then open http://127.0.0.1:8090. Remove it again with `docker compose -p netventory-demo down -v`.
 
 ## Kubernetes / Helm
 

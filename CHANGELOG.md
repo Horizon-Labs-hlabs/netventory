@@ -9,9 +9,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 - Community files: contributing guide, code of conduct, issue and pull request templates.
 - GitHub releases with notes and SBOM are created automatically for every version tag.
+- Demo environment: `cmd/netventory-demo` and `deploy/docker-compose.demo.yml` fill a separate stack with fictional sample data.
+- Screenshots in the README.
 
 ### Changed
 - README rewritten; `LICENSE` now contains the full AGPL-3.0 text (copyright notice moved to `NOTICE`).
+
+### Fixed
+- Subnet grid marked addresses as conflicts when one asset reported the same IP through several data sources.
+- Asset overview listed a subnet once per data source instead of once.
 
 ## [0.5.1] – 2026-12-03
 

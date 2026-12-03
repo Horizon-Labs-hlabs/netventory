@@ -50,7 +50,8 @@ export function PrefixDetailPage() {
       const rg = ranges.find((x) => n >= x.s && n <= x.e);
       let kind = "free";
       if (size > 2 && (i === 0 || i === size - 1)) kind = "network";
-      else if (ips.some((x) => x.conflict) || ips.length > 1) kind = "conflict";
+      // Several rows of one asset (one per data source) are not a conflict.
+      else if (ips.some((x) => x.conflict) || new Set(ips.map((x) => x.asset_id ?? `ip:${x.id}`)).size > 1) kind = "conflict";
       else if (ips.length) kind = ips[0].status;
       else if (n === gw) kind = "gateway";
       else if (rg) kind = "range";

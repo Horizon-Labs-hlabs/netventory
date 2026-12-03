@@ -344,14 +344,16 @@ export function IpScopeBadge({ isPrimary, isPublic }: { isPrimary: boolean; isPu
 export function PrimaryIPs({ internal, external, copy = false }: { internal: string | null; external: string | null; copy?: boolean }) {
   const { t } = useTranslation();
   if (!internal && !external) return <span className="text-fg-soft">–</span>;
+  // Two-column grid: the label column takes the width of the longest label,
+  // so the addresses line up without fixed widths (labels differ per language).
   const row = (label: string, ip: string) => (
-    <span className="flex items-baseline gap-1.5 whitespace-nowrap">
-      <span className="w-9 text-[10.5px] font-semibold uppercase tracking-wider text-fg-soft">{label}</span>
-      <span className="font-mono text-[12.5px]">{copy ? <Copy text={ip} /> : ip}</span>
-    </span>
+    <>
+      <span className="text-[10.5px] font-semibold uppercase tracking-wider text-fg-soft">{label}</span>
+      <span className="whitespace-nowrap font-mono text-[12.5px]">{copy ? <Copy text={ip} /> : ip}</span>
+    </>
   );
   return (
-    <span className="flex flex-col gap-0.5">
+    <span className="inline-grid grid-cols-[auto_auto] items-baseline gap-x-2.5 gap-y-0.5">
       {internal && row(t("asset.internal"), internal)}
       {external && row(t("asset.external"), external)}
     </span>

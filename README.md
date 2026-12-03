@@ -1,49 +1,136 @@
-<p align="center"><img src="docs/logo-lockup.jpg" alt="Netventory" width="420"></p>
+<p align="center"><img src="docs/logo-lockup.jpg" alt="Netventory – open-source IPAM and IT asset management" width="420"></p>
 
-**Netventory** is an open-source asset management and IPAM tool by [Horizon Labs](https://hlabs.biz).
-One place for everything in your environment – servers, VMs, clients, switches, access points, firewalls,
-cloud resources – with their IP addresses, subnets, VLANs and how they depend on each other.
-Business applications sit in the same model – with dependencies on clusters and hosts, health and vulnerabilities.
-Data stays current automatically through connectors to Proxmox VE, VMware vCenter, Checkmk, Wazuh and Rancher.
+<p align="center">
+  <b>Self-hosted IPAM, IT asset inventory and lightweight CMDB – kept up to date automatically by the tools you already run.</b>
+</p>
 
-## Highlights
+<p align="center">
+  <a href="https://github.com/Horizon-Labs-hlabs/netventory/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Horizon-Labs-hlabs/netventory/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/Horizon-Labs-hlabs/netventory/releases"><img alt="Latest version" src="https://img.shields.io/github/v/tag/Horizon-Labs-hlabs/netventory?sort=semver&label=version"></a>
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
+  <a href="https://github.com/Horizon-Labs-hlabs/netventory/pkgs/container/netventory"><img alt="Container image on ghcr.io" src="https://img.shields.io/badge/image-ghcr.io-2496ED?logo=docker&logoColor=white"></a>
+  <img alt="Go 1.27" src="https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white">
+  <img alt="PostgreSQL 18" src="https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white">
+</p>
 
-- **Needs-attention dashboard** – IP conflicts, IPs outside any subnet, nearly full subnets, warranty / EOL,
-  stale assets, missing owner/site, connector errors, servers without Checkmk monitoring or Wazuh agent.
-- **Assets** – list with filters, columns, CSV import/export; detail page with network, relations,
-  **monitoring & security** (Checkmk services/problems, Wazuh agent, SCA score, vulnerabilities), sources and history.
-- **Applications** – business applications as assets of their own: created by hand or read from Rancher/Kubernetes
-  (grouped by `app.kubernetes.io/part-of`, then `app.kubernetes.io/name`, otherwise per namespace), with environment, URL,
-  workloads, readiness and `runs_on` relations to their cluster and its nodes.
-- **Vulnerabilities** – every CVE from Wazuh (hosts) and the Trivy Operator (container images) in one view: by severity,
-  affected assets, fix availability; per-asset tab; risk acceptance with reason (audited).
-- **DNS inventory** – local DNS records (A/AAAA/CNAME) from Pi-hole plus your own additions; every 5 minutes each name is
-  resolved (against its Pi-hole) and the service behind it probed (TCP 443/80/22 or a fixed port, HTTP status, certificate expiry).
-  Every name is linked to its address and subnet (CNAMEs via their target), to the application (Rancher ingress host or
-  app URL) and to the machine (address owner or host name/FQDN) – or pinned manually to any asset or application.
-  Asset pages and IP lists show the DNS names pointing at them.
-- **IPAM** – subnet tree with utilisation, address grid, *next free IP*, DHCP/reserved ranges, VLANs, VRFs, IPv4 + IPv6.
-- **Duplicate detection** – the same machine reported by vCenter, Checkmk and Wazuh becomes **one** asset
-  (serial / BIOS UUID incl. VMware serial ↔ UUID, MAC, FQDN, hostname, IP). Uncertain matches land in a merge queue;
-  every merge can be split again. Per-field source priority; manual edits are locked against overwrites.
-- **Map** – topology graph grouped by site or subnet, coloured by health; click an asset for impact analysis.
-- **Heatmap** – every subnet as a tile: health, utilisation, vulnerabilities, monitoring/agent coverage, stale assets.
-- **⌘K search** for IPs, MACs, hostnames, serials, CIDRs. German & English UI, light & dark mode.
-- **Login** with local accounts (argon2id + TOTP) and OIDC (Entra ID, Keycloak, authentik, …). Roles: viewer, editor, admin.
+**Netventory** is an open-source **IP address management (IPAM)** and **IT asset management** tool for admins, homelabs
+and small to mid-sized IT teams. It answers the everyday questions in one place:
 
-## Quick start
+- *What runs in my environment?* – servers, VMs, containers, clients, switches, access points, firewalls, cloud resources,
+  Kubernetes clusters and business applications.
+- *Which IP addresses are in use, which are free, and which subnet and VLAN do they belong to?*
+- *How does everything depend on each other – and what breaks if this host goes down?*
+- *Is it healthy, monitored, backed up and patched?*
+
+Instead of yet another spreadsheet that is outdated after a week, Netventory **pulls its data from the systems you already
+run** – Proxmox VE, VMware vCenter, Checkmk, Wazuh, Rancher/Kubernetes and Pi-hole – merges duplicates into one asset and
+shows what needs attention. It ships as a single ~30 MB container next to PostgreSQL.
+
+**Website:** [hlabs.biz/netventory.html](https://hlabs.biz/netventory.html) · made by [Horizon Labs](https://hlabs.biz) · licensed under the [AGPL-3.0](LICENSE).
+
+---
+
+## Contents
+
+- [Features](#features)
+- [Why Netventory?](#why-netventory)
+- [Quick start (Docker Compose)](#quick-start-docker-compose)
+- [Kubernetes / Helm](#kubernetes--helm)
+- [Configuration](#configuration)
+- [Connectors (data sources)](#connectors-data-sources)
+- [Security](#security)
+- [Tech stack and development](#tech-stack-and-development)
+- [FAQ](#faq)
+- [Contributing](#contributing) · [Changelog](CHANGELOG.md) · [License](#license)
+
+## Features
+
+### IPAM – IP address management
+- Subnet tree for IPv4 and IPv6 with utilisation bars, VRFs (overlapping address spaces) and VLANs.
+- Address grid per subnet, **next free IP**, DHCP and reserved ranges.
+- Automatic checks: **IP conflicts**, addresses outside any subnet, network/broadcast addresses in use, nearly full subnets.
+- **Primary internal and external IP** per asset – addresses are classified automatically (RFC 1918, CGNAT, link-local, ULA …).
+- Hide or ignore noise such as Docker bridge networks.
+
+### IT asset inventory and CMDB
+- Assets of every kind with type, status, owner, site hierarchy, criticality, tags, warranty and end-of-life dates and notes.
+- **Relations** (`runs_on`, `depends_on`, `connected_to`, `member_of`, `protected_by`, `uplink`) with **impact analysis**:
+  *what is affected if this switch or hypervisor fails?*
+- **Business applications** as first-class assets – created by hand or discovered from Kubernetes, with environment,
+  URL, workloads and dependencies on clusters and nodes.
+- CSV import and export, full **change history** (audit log) per asset.
+
+### Automatic discovery and duplicate detection
+- Read-only connectors keep the inventory current – see [Connectors](#connectors-data-sources).
+- The same machine reported by vCenter, Checkmk and Wazuh becomes **one asset**: matching by serial number,
+  SMBIOS/BIOS UUID (including VMware serial ↔ UUID), MAC, FQDN, host name and IP.
+- Uncertain matches land in a **merge queue** with a side-by-side comparison; every merge can be split again.
+- Per-field source priority; manual edits are locked against being overwritten by a sync.
+
+### Monitoring, security and backup status
+- **Monitoring & security** per asset: Checkmk host and service state, Wazuh agent state and SCA score.
+- **Vulnerability management**: every CVE from Wazuh (hosts) and the Trivy Operator (container images) in one view –
+  by severity, affected assets and fix availability, with audited risk acceptance.
+- **Velero backup check** for Kubernetes applications: failed, partial or outdated backups are flagged.
+- **Coverage gaps**: servers without monitoring, systems without a security agent, assets no source reports any more.
+
+### DNS inventory
+- Local DNS records (A, AAAA, CNAME) from **Pi-hole** plus your own entries.
+- Every 5 minutes each name is resolved and the service behind it probed (TCP, HTTP status, TLS certificate expiry).
+- Every DNS name is linked to its **IP address, subnet, application and asset** – automatically or pinned by hand.
+
+### Visualisation and daily work
+- **Needs-attention dashboard** instead of vanity numbers: conflicts, full subnets, expiring warranties, EOL systems,
+  missing owners, stale assets, connector errors, vulnerabilities, DNS and backup problems.
+- **Network map** (topology graph grouped by site or subnet, coloured by health) and a **heatmap** of all subnets.
+- **⌘K / Ctrl+K search** for IPs, MACs, host names, serial numbers, CIDRs and DNS names.
+- German and English UI, light and dark mode.
+
+### Authentication and roles
+- Local accounts with **argon2id** password hashing and **TOTP two-factor authentication**.
+- **OIDC single sign-on** (Microsoft Entra ID, Keycloak, authentik, …) with group-to-role mapping.
+- Roles *viewer*, *editor* and *admin*; **API tokens** with read/write scope and expiry; every change goes to an audit log.
+
+## Why Netventory?
+
+| | Netventory | Typical IPAM-only tool | Typical hardware ITAM | Spreadsheet |
+|---|:---:|:---:|:---:|:---:|
+| IP addresses, subnets, VLANs, VRFs | ✅ | ✅ | – | manual |
+| Servers, VMs, network devices, applications | ✅ | partly | ✅ | manual |
+| Dependencies and impact analysis | ✅ | – | – | – |
+| Kept current by connectors (hypervisors, monitoring, EDR, Kubernetes, DNS) | ✅ | rarely | rarely | – |
+| Duplicate detection across sources | ✅ | – | – | – |
+| Monitoring, vulnerability and backup status per asset | ✅ | – | – | – |
+| Footprint | 1 container + PostgreSQL | varies | varies | – |
+
+Netventory deliberately stays **lightweight**: no Redis, no worker cluster, no plugin zoo. If you need a full data-centre
+infrastructure management (DCIM) suite with cabling and power modelling, a tool such as NetBox may suit you better –
+Netventory focuses on *knowing what you have, where it sits on the network and whether it is healthy* with minimal effort.
+
+## Quick start (Docker Compose)
+
+Requirements: Docker with the Compose plugin.
 
 ```sh
-cd deploy
-./gen-secrets.sh
+git clone https://github.com/Horizon-Labs-hlabs/netventory.git
+cd netventory/deploy
+./gen-secrets.sh                      # creates the encryption key and the database password
 docker compose up -d --build
 docker compose logs app | grep setup_token
 ```
 
-Open <http://127.0.0.1:8080>, enter the setup token and create the first admin.
-For production put a TLS reverse proxy in front and set `NV_BASE_URL` (required for OIDC) and `NV_TRUSTED_PROXIES`.
+Open <http://127.0.0.1:8080>, enter the one-time setup token and create the first admin.
 
-Kubernetes: Helm chart with CloudNativePG and continuous deployment via Rancher Fleet – see [docs/kubernetes.md](docs/kubernetes.md).
+For production, put a TLS reverse proxy (Traefik, Caddy, nginx, …) in front and set `NV_BASE_URL` (required for OIDC)
+and `NV_TRUSTED_PROXIES`. Release images are published to `ghcr.io/horizon-labs-hlabs/netventory` for `linux/amd64` and
+`linux/arm64` and are signed with cosign.
+
+## Kubernetes / Helm
+
+A Helm chart with a [CloudNativePG](https://cloudnative-pg.io/) database, network policies and optional continuous
+deployment via Rancher Fleet is included – see [docs/kubernetes.md](docs/kubernetes.md).
+
+## Configuration
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -58,7 +145,10 @@ Kubernetes: Helm chart with CloudNativePG and continuous deployment via Rancher 
 
 CLI: `netventory serve | migrate | healthcheck | create-admin <user> (password on stdin) | version`.
 
-## Connectors
+## Connectors (data sources)
+
+All connectors are **read-only** and only make outgoing connections. Credentials are stored encrypted (AES-256-GCM) and
+are never returned by the API. The UI never queries the source systems live – it reads the synchronised state.
 
 | Source | Access (read-only) | Inventory | Status |
 |---|---|---|---|
@@ -66,21 +156,64 @@ CLI: `netventory serve | migrate | healthcheck | create-admin <user> (password o
 | VMware vCenter 7.0U2+ | user with read-only role (REST API) | clusters, ESXi hosts, VMs, BIOS UUID, guest IPs | power / connection state |
 | Checkmk 2.4+ | automation user, read-only role | hosts, addresses, labels | host state, service counts, open problems, ack/downtime |
 | Wazuh 4.x | API user with read-only policy (+ optional indexer user) | agents, hardware serial, OS, interfaces/IPs, CVE findings (indexer) | agent state, keepalive, SCA score, vulnerabilities |
-| Rancher 2.7+ | API token of a user with read-only access to the clusters | clusters, nodes (system UUID, IPs), applications, Trivy `VulnerabilityReports` | cluster state, node readiness, workload readiness |
-| Pi-hole v6 (v5 legacy) | web or app password (v5: API token) | local DNS records → DNS inventory | – |
+| Rancher 2.7+ / Kubernetes | API token of a user with read-only access to the clusters | clusters, nodes (system UUID, IPs), applications, Trivy `VulnerabilityReports` | cluster state, node readiness, workload readiness, Velero backups |
+| Pi-hole v6 (v5 legacy) | web or app password (v5: API token) | local DNS records → DNS inventory | name resolution, service probe |
 
-Rancher: platform namespaces (`kube-*`, `cattle-*`, `fleet-*`, `cert-manager`, `ingress-nginx`, …) are skipped by default – override with
-the *exclude namespaces* option. Findings of skipped workloads are attached to the cluster asset.
+**Rancher:** platform namespaces (`kube-*`, `cattle-*`, `fleet-*`, `cert-manager`, `ingress-nginx`, …) are skipped by
+default – override with the *exclude namespaces* option. Findings of skipped workloads are attached to the cluster asset.
 If Velero runs in a cluster, every application is checked against the Velero `Backup` objects that cover its namespace
 (and label selector): a failed newest backup turns the app critical, a partial or older-than-26 h backup a warning.
 By default a backup is only *required* for apps with a StatefulSet (`backup_check`: `stateful` | `all` | `off`).
 The read-only role needs `get`/`list` on `velero.io` `backups` and `schedules`.
 
-## Development
+## Security
 
-Only Docker is needed. `docker build .` runs vet, tests and both builds.
-Backend: Go (stdlib `net/http`, pgx, go-oidc). Frontend: React 19, TypeScript, Vite, Tailwind, TanStack Query, Cytoscape + ELK.
+Security is a design goal, not an afterthought:
+
+- Hardened container: distroless, non-root (UID 65532), no shell, runs with a read-only root filesystem.
+- Server-side sessions with `__Host-` cookies, CSRF protection, a strict Content Security Policy, rate limiting and
+  account lockout; secrets are read from files (`*_FILE`, Docker/Kubernetes secrets).
+- Supply chain: few, pinned dependencies, daily `govulncheck`, `pnpm audit` and Trivy scans,
+  SBOM, SLSA provenance and a keyless **cosign** signature on every release image.
+
+Read more in [docs/security.md](docs/security.md). Please report vulnerabilities privately – see [SECURITY.md](SECURITY.md).
+
+## Tech stack and development
+
+- **Backend:** Go (standard library `net/http`, pgx, go-oidc), PostgreSQL 18, embedded migrations.
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, TanStack Query, Cytoscape.js + ELK – embedded into the binary.
+
+Only Docker is needed to build: `docker build .` runs `go vet`, the tests and both builds. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow.
+
+## FAQ
+
+**Is Netventory free?**
+Yes. It is open source under the AGPL-3.0 and you can self-host it for any purpose. If you offer a modified version as a
+network service, you must publish your changes under the same license.
+
+**Is it a NetBox, phpIPAM or Snipe-IT alternative?**
+It covers the overlap of the three for most small and mid-sized environments – IPAM, infrastructure assets and their
+relations – and adds automatic discovery from the tools you already use. It does not model cabling, power or racks in
+DCIM depth.
+
+**Does Netventory change anything in my systems?**
+No. All connectors only read. Netventory never writes to Proxmox, vCenter, Checkmk, Wazuh, Rancher or Pi-hole.
+
+**Does it need internet access or send telemetry?**
+No telemetry. It only connects to the data sources and identity provider you configure.
+
+**Which database is required?**
+PostgreSQL 18 – Netventory uses native `uuidv7()`, the `inet`/`cidr` types and GiST indexes.
+
+**Can I run it in a homelab?**
+Yes – it needs little memory and CPU, and images are built for both amd64 and arm64.
+
+## Contributing
+
+Issues, ideas and pull requests are welcome – please read [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md) first. For security issues use [private reporting](SECURITY.md).
 
 ## License
 
-[AGPL-3.0](LICENSE) © 2026 Horizon Labs
+Netventory is licensed under the [GNU Affero General Public License v3.0](LICENSE). © 2026 Horizon Labs – see [NOTICE](NOTICE).

@@ -1,11 +1,22 @@
 apiVersion: v2
 name: netventory
-description: Netventory – asset management and IPAM (app + CloudNativePG database)
+description: Netventory – self-hosted IPAM and IT asset management with automatic discovery (app + CloudNativePG database)
 type: application
 version: 0.1.0
 appVersion: "latest"
-home: https://github.com/Horizon-Labs-hlabs/netventory
+home: https://hlabs.biz/netventory.html
 sources: [https://github.com/Horizon-Labs-hlabs/netventory]
+keywords:
+  - ipam
+  - asset-management
+  - cmdb
+  - network-inventory
+  - dns
+  - vulnerability-management
+  - self-hosted
+maintainers:
+  - name: Horizon Labs
+    url: https://hlabs.biz
 annotations:
   licenses: AGPL-3.0-only
 kubeVersion: ">=1.30.0-0"

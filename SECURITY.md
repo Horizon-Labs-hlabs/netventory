@@ -19,6 +19,6 @@ confirmed critical vulnerability in Netventory or one of its dependencies.
 - Renovate: security updates immediately, everything else weekly; GitHub Actions and base images pinned by digest.
 - npm supply chain: lockfile with integrity hashes, install scripts disabled, 7-day minimum release age, no provenance downgrades.
 - Release images: SBOM (SPDX), SLSA provenance, keyless cosign signature.
-  Verify: `cosign verify ghcr.io/<owner>/netventory:<version> --certificate-identity-regexp 'https://github.com/<owner>/netventory/' --certificate-oidc-issuer https://token.actions.githubusercontent.com`
+  Verify: `cosign verify ghcr.io/horizon-labs-hlabs/netventory:<version> --certificate-identity-regexp 'https://github.com/Horizon-Labs-hlabs/netventory/' --certificate-oidc-issuer https://token.actions.githubusercontent.com`
 
 Details of the security architecture: [docs/security.md](docs/security.md).

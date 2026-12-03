@@ -53,6 +53,36 @@ jobs:
         env:
           IMAGE: ${{ steps.img.outputs.name }}@${{ steps.build.outputs.digest }}
         run: cosign sign --yes "$IMAGE"
+      # GitHub release with the changelog section of this version, image
+      # reference and the SBOM as asset. Pre-releases (v1.2.0-rc.1) are marked.
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          IMAGE: ${{ steps.img.outputs.name }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          v="${TAG#v}"
+          notes=$(awk -v v="$v" '/^## \[/{p = index($0, "## [" v "]") == 1; next} /^\[/{p = 0} p' CHANGELOG.md)
+          [ -n "$notes" ] || notes="See the commit history for changes in this version."
+          {
+            echo "$notes"
+            echo
+            echo "### Container image"
+            echo
+            echo '```'
+            echo "docker pull ${IMAGE}:${v}"
+            echo "# ${IMAGE}@${DIGEST}"
+            echo '```'
+            echo
+            echo "Verify the signature: \`cosign verify ${IMAGE}@${DIGEST} --certificate-identity-regexp 'https://github.com/${GITHUB_REPOSITORY}/' --certificate-oidc-issuer https://token.actions.githubusercontent.com\`"
+          } > release-notes.md
+          pre=""; [[ "$TAG" == *-* ]] && pre="--prerelease"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "netventory-${TAG}.spdx.json" --clobber
+          else
+            gh release create "$TAG" --verify-tag $pre --title "Netventory ${TAG}" --notes-file release-notes.md "netventory-${TAG}.spdx.json"
+          fi
 
   # Continuous deployment: pin the new image digest in the Fleet bundle. Fleet
   # sees the commit and rolls the release out. Pre-releases (v1.2.0-rc.1) are skipped.

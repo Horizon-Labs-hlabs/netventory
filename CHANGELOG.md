@@ -1,0 +1,98 @@
+# Changelog
+
+All notable changes to Netventory are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/). Database migrations run automatically on start.
+
+## [Unreleased]
+
+### Added
+- Community files: contributing guide, code of conduct, issue and pull request templates.
+- GitHub releases with notes and SBOM are created automatically for every version tag.
+
+### Changed
+- README rewritten; `LICENSE` now contains the full AGPL-3.0 text (copyright notice moved to `NOTICE`).
+
+## [0.5.1] – 2026-12-03
+
+### Fixed
+- Labels of the primary internal/external IP in the asset list no longer overlap the address.
+
+## [0.5.0] – 2026-12-03
+
+### Added
+- Primary **internal and external IP** per asset; addresses are classified automatically (private, CGNAT, link-local,
+  ULA and other special ranges count as internal). Starring an address replaces only the primary of the same class.
+- Search finds DNS names; searching an IP also lists the DNS names pointing to it.
+
+### Fixed
+- Double focus ring in the search palette; missing pages (applications, vulnerabilities, DNS) in the palette.
+
+## [0.4.0] – 2026-12-03
+
+### Added
+- DNS names are linked to their IP address, subnet (CNAMEs via their target), application (Rancher ingress host or URL)
+  and asset – automatically or pinned by hand.
+- DNS names on asset and application pages and in all IP lists.
+
+## [0.3.1] – 2026-12-03
+
+### Fixed
+- Pi-hole data sources show the number of DNS records instead of "0 objects".
+
+## [0.3.0] – 2026-12-03
+
+### Added
+- **DNS inventory** with a Pi-hole v6/v5 connector, manual records, resolution checks and service probes
+  (TCP, HTTP status, certificate expiry), dashboard check for DNS problems.
+
+## [0.2.2] – 2026-12-03
+
+### Added
+- **Velero backup check** for Kubernetes applications.
+
+## [0.2.0] – 2026-12-02
+
+### Added
+- **Business applications** as assets, the **Rancher/Kubernetes connector** and **vulnerability management**
+  (Wazuh indexer and Trivy Operator) with risk acceptance.
+
+## [0.1.5] – 2026-12-02
+
+### Fixed
+- Blank page for top-level prefixes.
+
+## [0.1.4] – 2026-12-02
+
+### Added
+- Dismissing dashboard issues, IP actions in the address list and an IP ignore list.
+
+## [0.1.3] – 2026-12-02
+
+### Added
+- Hide asset IPs and choose the primary IP; example URLs and clearer errors per connector.
+
+## [0.1.2] – 2026-12-02
+
+### Changed
+- Checkmk inventory is read from the monitoring host list.
+
+## [0.1.0] – 2026-12-02
+
+### Added
+- First release: IPAM, asset inventory, relations and impact analysis, duplicate detection, dashboard, map, heatmap,
+  local and OIDC login, connectors for Proxmox VE, VMware vCenter, Checkmk and Wazuh, Docker Compose and Helm deployment.
+
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.3.1...v0.4.0
+[0.3.1]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.2.2...v0.3.0
+[0.2.2]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.2.0...v0.2.2
+[0.2.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.1.5...v0.2.0
+[0.1.5]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.1.4...v0.1.5
+[0.1.4]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.1.3...v0.1.4
+[0.1.3]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.1.2...v0.1.3
+[0.1.2]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.1.0...v0.1.2
+[0.1.0]: https://github.com/Horizon-Labs-hlabs/netventory/releases/tag/v0.1.0

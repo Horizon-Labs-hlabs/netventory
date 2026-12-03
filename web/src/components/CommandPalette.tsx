@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ArrowRight, Globe, MapPin, Network, Search, Tags } from "lucide-react";
+import { ArrowRight, Globe, MapPin, Network, Search, Tags, AtSign } from "lucide-react";
 import { get } from "../lib/api";
 import { cx } from "../lib/util";
 import { TypeIcon } from "./ui";
@@ -29,7 +29,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const res = useQuery({ queryKey: ["search", dq], queryFn: () => get<Hit[]>("/search?q=" + encodeURIComponent(dq)), enabled: open && dq.length > 0 });
 
   const pages: Item[] = useMemo(() => [
-    ["/", t("nav.dashboard")], ["/assets", t("nav.assets")], ["/ipam", t("nav.prefixes")], ["/ipam/addresses", t("nav.addresses")],
+    ["/", t("nav.dashboard")], ["/assets", t("nav.assets")], ["/applications", t("nav.applications")], ["/vulnerabilities", t("nav.vulns")], ["/dns", t("nav.dns")], ["/ipam", t("nav.prefixes")], ["/ipam/addresses", t("nav.addresses")],
     ["/ipam/vlans", t("nav.vlans")], ["/ipam/vrfs", t("nav.vrfs")], ["/sites", t("nav.sites")], ["/map", t("nav.map")], ["/heatmap", t("nav.heatmap")],
     ["/sources", t("nav.sources")], ["/merge", t("nav.merge")], ["/profile", t("nav.profile")], ["/admin/users", t("nav.users")],
     ["/admin/settings", t("nav.settings")], ["/admin/audit", t("nav.audit")],
@@ -38,8 +38,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const items: Item[] = useMemo(() => {
     const hits: Item[] = (res.data ?? []).map((h, i) => {
       const to = h.kind === "asset" || (h.kind === "ip" && h.extra) ? `/assets/${h.id}`
-        : h.kind === "prefix" ? `/ipam/prefixes/${h.id}` : h.kind === "vlan" ? "/ipam/vlans" : h.kind === "site" ? `/assets?site=${h.id}` : `/ipam/addresses?q=${encodeURIComponent(h.title)}`;
-      const icon = h.kind === "prefix" ? <Network size={15} /> : h.kind === "vlan" ? <Tags size={15} /> : h.kind === "site" ? <MapPin size={15} />
+        : h.kind === "dns" ? `/dns?q=${encodeURIComponent(h.title)}` : h.kind === "prefix" ? `/ipam/prefixes/${h.id}` : h.kind === "vlan" ? "/ipam/vlans" : h.kind === "site" ? `/assets?site=${h.id}` : `/ipam/addresses?q=${encodeURIComponent(h.title)}`;
+      const icon = h.kind === "dns" ? <AtSign size={15} /> : h.kind === "prefix" ? <Network size={15} /> : h.kind === "vlan" ? <Tags size={15} /> : h.kind === "site" ? <MapPin size={15} />
         : h.kind === "ip" && !h.extra ? <Globe size={15} /> : <TypeIcon type={h.extra ?? "other"} size={15} />;
       const sub = [h.kind === "prefix" && h.extra ? `VLAN ${h.extra}` : "", h.sub].filter(Boolean).join(" · ");
       return { key: `${h.kind}${h.id}${i}`, icon, title: h.title, sub, to };
@@ -60,7 +60,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           <div className="flex items-center gap-3 border-b border-line px-4">
             <Search size={18} className="text-brand" />
             <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("nav.searchHint")}
-              className="w-full bg-transparent py-4 text-[15px] outline-none placeholder:text-ink-mute"
+              className="no-focus-ring w-full bg-transparent py-4 text-[15px] outline-none placeholder:text-ink-mute"
               onKeyDown={(e) => {
                 if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => Math.min(items.length - 1, s + 1)); }
                 if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => Math.max(0, s - 1)); }

@@ -6,7 +6,7 @@ import { EyeOff, Globe, Plus, Search, Star, Trash2 } from "lucide-react";
 import { del, get, patch, type IP } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { cx, errMsg } from "../lib/util";
-import { Badge, Button, Copy, Empty, ErrorBox, PageHeader, SourceChip, Spinner, TypeIcon, toast, useConfirm } from "../components/ui";
+import { Badge, Button, Copy, Empty, ErrorBox, PageHeader, SourceChip, Spinner, TypeIcon, toast, useConfirm, IpScopeBadge } from "../components/ui";
 import { IpDnsCell } from "../components/DnsLinks";
 import { AssignIP, HideIP } from "./AssetDetail";
 
@@ -29,8 +29,8 @@ export function AddressesPage() {
     try { await del(`/ips/${ip.id}`); void qc.invalidateQueries({ queryKey: ["ips"] }); } catch (e) { toast.err(errMsg(e)); }
   };
   const refresh = () => void qc.invalidateQueries({ queryKey: ["ips"] });
-  const makePrimary = async (ip: IP) => {
-    try { await patch(`/ips/${ip.id}`, { is_primary: true }); toast.ok(t("asset.primarySet")); refresh(); } catch (e) { toast.err(errMsg(e)); }
+  const togglePrimary = async (ip: IP, on: boolean) => {
+    try { await patch(`/ips/${ip.id}`, { is_primary: on }); toast.ok(t(on ? "asset.primarySet" : "asset.primaryUnset")); refresh(); } catch (e) { toast.err(errMsg(e)); }
   };
   const iconBtn = "rounded p-1 text-fg-soft hover:bg-soft";
   return (
@@ -55,7 +55,7 @@ export function AddressesPage() {
               <tbody>
                 {list.data.map((ip) => (
                   <tr key={ip.id}>
-                    <td className="whitespace-nowrap font-mono text-[12.5px]"><Copy text={ip.address} />{ip.is_primary && <Badge tone="brand" className="ml-2">{t("asset.primary")}</Badge>}{ip.conflict && <Badge tone="crit" className="ml-2">{t("asset.conflict")}</Badge>}</td>
+                    <td className="whitespace-nowrap font-mono text-[12.5px]"><Copy text={ip.address} />{ip.asset_id && <IpScopeBadge isPrimary={ip.is_primary} isPublic={ip.public} />}{ip.conflict && <Badge tone="crit" className="ml-2">{t("asset.conflict")}</Badge>}</td>
                     <td>{ip.asset_id ? <Link to={`/assets/${ip.asset_id}`} className="inline-flex items-center gap-2 font-medium hover:text-brand"><TypeIcon type={ip.asset_type ?? "other"} size={14} className="text-fg-soft" />{ip.asset_name}</Link> : <span className="text-fg-soft">{ip.description || "–"}</span>}</td>
                     <td className="text-[12.5px]">{ip.interface ?? "–"}</td>
                     <td><IpDnsCell dnsName={ip.dns_name} names={ip.dns_names} /></td>
@@ -63,7 +63,10 @@ export function AddressesPage() {
                     <td>{ip.source ? <SourceChip kind={ip.source} /> : <span className="text-[12px] text-fg-soft">{t("rel.manual")}</span>}</td>
                     <td className="whitespace-nowrap text-right">{can("editor") && (
                       <div className="inline-flex items-center gap-1">
-                        {ip.asset_id && !ip.is_primary && <button className={cx(iconBtn, "hover:text-brand")} title={t("asset.makePrimary")} aria-label={t("asset.makePrimary")} onClick={() => makePrimary(ip)}><Star size={14} /></button>}
+                        {ip.asset_id && <button className={cx(iconBtn, ip.is_primary ? "text-brand" : "hover:text-brand")}
+                          title={ip.is_primary ? t("asset.unsetPrimary") : t("asset.makePrimaryHint", { scope: t(ip.public ? "asset.external" : "asset.internal") })}
+                          aria-label={ip.is_primary ? t("asset.unsetPrimary") : t("asset.makePrimary")} aria-pressed={ip.is_primary}
+                          onClick={() => togglePrimary(ip, !ip.is_primary)}><Star size={14} fill={ip.is_primary ? "currentColor" : "none"} /></button>}
                         {ip.source && ip.asset_id
                           ? <button className={cx(iconBtn, "hover:text-fg")} title={t("asset.hideIP")} aria-label={t("asset.hideIP")} onClick={() => setHide(ip)}><EyeOff size={14} /></button>
                           : !ip.source && <button className={cx(iconBtn, "hover:text-crit")} title={t("common.delete")} aria-label={t("common.delete")} onClick={() => remove(ip)}><Trash2 size={14} /></button>}

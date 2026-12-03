@@ -34,6 +34,12 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		out = append(out, h...)
+		h, err = list[hit](ctx, s.db, `SELECT 'dns' AS kind, id::text AS id, name AS title, type || ' ' || value AS sub, NULL AS extra
+			FROM dns_records WHERE type IN ('A','AAAA') AND value=$1 ORDER BY name LIMIT 10`, a.String())
+		if err != nil {
+			return err
+		}
+		out = append(out, h...)
 		h, err = list[hit](ctx, s.db, `SELECT 'prefix' AS kind, p.id::text AS id, p.cidr::text AS title, p.description AS sub, vl.vid::text AS extra
 			FROM prefixes p LEFT JOIN vlans vl ON vl.id=p.vlan_id WHERE p.cidr >>= $1::inet ORDER BY masklen(p.cidr) DESC LIMIT 5`, a.String())
 		if err != nil {
@@ -83,6 +89,12 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 	}
 	out = append(out, h...)
 	h, err = list[hit](ctx, s.db, `SELECT 'site' AS kind, id::text AS id, name AS title, kind AS sub, NULL AS extra FROM sites WHERE name ILIKE $1 LIMIT 5`, like)
+	if err != nil {
+		return err
+	}
+	out = append(out, h...)
+	h, err = list[hit](ctx, s.db, `SELECT 'dns' AS kind, min(id::text) AS id, name AS title, string_agg(type || ' ' || value, ', ' ORDER BY type, value) AS sub, NULL AS extra
+		FROM dns_records WHERE name ILIKE $1 GROUP BY name ORDER BY (name ILIKE $2 || '%') DESC, name LIMIT 8`, like, q)
 	if err != nil {
 		return err
 	}

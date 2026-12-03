@@ -349,10 +349,11 @@ type ipRow struct {
 	Source      *string  `json:"source" db:"source"`
 	Conflict    bool     `json:"conflict" db:"conflict"`
 	DNSNames    []string `json:"dns_names" db:"dns_names"`
+	Public      bool     `json:"public" db:"public"`
 }
 
 const ipSelect = `SELECT i.id::text, host(i.address) AS address, i.vrf_id::text, i.asset_id::text, a.name AS asset_name, a.type AS asset_type,
-	f.name AS interface, f.mac::text AS mac, i.status, i.dns_name, i.is_primary, i.description, c.kind AS source,
+	f.name AS interface, f.mac::text AS mac, i.status, i.dns_name, i.is_primary, ip_is_public(i.address) AS public, i.description, c.kind AS source,
 	EXISTS(SELECT 1 FROM ip_addresses o WHERE host(o.address)=host(i.address) AND o.vrf_id IS NOT DISTINCT FROM i.vrf_id
 		AND o.asset_id IS DISTINCT FROM i.asset_id AND o.id<>i.id) AS conflict,
 	ARRAY(SELECT n FROM (SELECT d.name AS n FROM dns_records d WHERE d.type IN ('A','AAAA') AND d.value=host(i.address)

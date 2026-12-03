@@ -121,7 +121,9 @@ func (s *Server) addIgnoredNetwork(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE assets SET primary_address=NULL WHERE primary_address <<= $1::cidr`, p.String()); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE assets SET primary_address=CASE WHEN primary_address <<= $1::cidr THEN NULL ELSE primary_address END,
+		primary_public_address=CASE WHEN primary_public_address <<= $1::cidr THEN NULL ELSE primary_public_address END
+		WHERE primary_address <<= $1::cidr OR primary_public_address <<= $1::cidr`, p.String()); err != nil {
 		return err
 	}
 	audit.Log(ctx, tx, a, "ipignore.added", "setting", "ignored_networks", p.String(), map[string]any{"description": in.Description, "removed": tag.RowsAffected()})

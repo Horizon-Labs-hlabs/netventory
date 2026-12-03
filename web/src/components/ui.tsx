@@ -330,3 +330,30 @@ export function Toaster() {
     </div>
   );
 }
+
+// ---------------------------------------------------------------- Primary IPs
+
+/** Badge for an address: primary internal/external, or just its scope for external ones. */
+export function IpScopeBadge({ isPrimary, isPublic }: { isPrimary: boolean; isPublic: boolean }) {
+  const { t } = useTranslation();
+  if (isPrimary) return <Badge tone="brand" className="ml-2">{t(isPublic ? "asset.primaryExternal" : "asset.primaryInternal")}</Badge>;
+  return isPublic ? <Badge className="ml-2">{t("asset.external")}</Badge> : null;
+}
+
+/** Primary internal and external address of an asset, compact. */
+export function PrimaryIPs({ internal, external, copy = false }: { internal: string | null; external: string | null; copy?: boolean }) {
+  const { t } = useTranslation();
+  if (!internal && !external) return <span className="text-fg-soft">–</span>;
+  const row = (label: string, ip: string) => (
+    <span className="flex items-baseline gap-1.5 whitespace-nowrap">
+      <span className="w-9 text-[10.5px] font-semibold uppercase tracking-wider text-fg-soft">{label}</span>
+      <span className="font-mono text-[12.5px]">{copy ? <Copy text={ip} /> : ip}</span>
+    </span>
+  );
+  return (
+    <span className="flex flex-col gap-0.5">
+      {internal && row(t("asset.internal"), internal)}
+      {external && row(t("asset.external"), external)}
+    </span>
+  );
+}

@@ -65,7 +65,7 @@ export interface Asset {
   serial: string; os: string; os_version: string; site_id: string | null; site_name: string | null; owner: string;
   criticality: string; tags: string[]; custom: Record<string, string>; notes: string; purchase_date: string | null;
   warranty_end: string | null; eol_date: string | null; locked_fields: string[]; last_seen_at: string | null;
-  created_at: string; updated_at: string; primary_ip: string | null; health: Health | null; sources: string[];
+  created_at: string; updated_at: string; primary_ip: string | null; primary_internal_ip: string | null; primary_external_ip: string | null; health: Health | null; sources: string[];
   environment: string; url: string; vulns: [number, number, number, number] | null;
 }
 
@@ -84,7 +84,7 @@ export interface VulnFinding {
 export interface Iface { id: string; name: string; mac: string | null; description: string; source: string | null }
 export interface IP {
   id: string; address: string; vrf_id: string | null; asset_id: string | null; asset_name: string | null; asset_type: string | null;
-  interface: string | null; mac: string | null; status: string; dns_name: string; is_primary: boolean; description: string;
+  interface: string | null; mac: string | null; status: string; dns_name: string; is_primary: boolean; public: boolean; description: string;
   source: string | null; conflict: boolean; dns_names: string[] | null;
 }
 export interface Relation {

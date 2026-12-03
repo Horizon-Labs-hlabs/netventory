@@ -243,7 +243,8 @@ func (s *Server) importAssets(w http.ResponseWriter, r *http.Request) error {
 				row["os"], row["os_version"], siteID, row["owner"], crit, tags, dates["warranty_end"], dates["eol_date"], row["notes"])
 		}
 		if err == nil && ip.IsValid() {
-			_, err = tx.Exec(ctx, `INSERT INTO ip_addresses(address, asset_id, is_primary) SELECT $1::inet, $2, true
+			_, err = tx.Exec(ctx, `INSERT INTO ip_addresses(address, asset_id, is_primary)
+				SELECT $1::inet, $2, NOT EXISTS(SELECT 1 FROM ip_addresses WHERE asset_id=$2 AND is_primary AND ip_is_public(address)=ip_is_public($1::inet))
 				WHERE NOT EXISTS(SELECT 1 FROM ip_addresses WHERE asset_id=$2 AND host(address)=$3)`, ip.String(), id, ip.String())
 		}
 		if err != nil {

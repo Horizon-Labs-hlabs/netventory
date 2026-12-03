@@ -54,6 +54,7 @@ func (e *Engine) Merge(ctx context.Context, a audit.Actor, targetID, sourceID st
 			warranty_end = COALESCE(t.warranty_end, s.warranty_end),
 			eol_date = COALESCE(t.eol_date, s.eol_date),
 			primary_address = COALESCE(t.primary_address, s.primary_address),
+			primary_public_address = COALESCE(t.primary_public_address, s.primary_public_address),
 			locked_fields = ARRAY(SELECT DISTINCT unnest(t.locked_fields || s.locked_fields)),
 			criticality = (ARRAY['low','medium','high','critical'])[GREATEST(array_position(ARRAY['low','medium','high','critical'], t.criticality), array_position(ARRAY['low','medium','high','critical'], s.criticality))],
 			updated_at = now()

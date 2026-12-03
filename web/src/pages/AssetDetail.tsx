@@ -11,8 +11,7 @@ import { AssetPicker } from "../components/AssetPicker";
 import { StatusPanel } from "../components/Monitoring";
 import { AssetVulnsTab } from "./Vulnerabilities";
 import {
-  Badge, Button, Card, Copy, Empty, ErrorBox, Field, HealthBadge, HealthDot, KV, Modal, PageHeader, SourceChip, Spinner, Tabs, TypeIcon, toast, useConfirm,
-} from "../components/ui";
+  Badge, Button, Card, Copy, Empty, ErrorBox, Field, HealthBadge, HealthDot, KV, Modal, PageHeader, SourceChip, Spinner, Tabs, TypeIcon, toast, useConfirm, IpScopeBadge } from "../components/ui";
 import { AssetDnsCard, IpDnsCell } from "../components/DnsLinks";
 
 type Tab = "overview" | "network" | "monitoring" | "vulns" | "relations" | "sources" | "history";
@@ -60,7 +59,8 @@ export function AssetDetailPage() {
           <HealthBadge h={a.health} />
           <Badge tone={a.status === "active" ? "brand" : "neutral"}>{t(`assetStatus.${a.status}`)}</Badge>
           <Badge tone={a.criticality === "critical" ? "crit" : a.criticality === "high" ? "warn" : "neutral"}>{t("field.criticality")}: {t(`criticality.${a.criticality}`)}</Badge>
-          {a.primary_ip && <span className="rounded-md border border-line px-2 py-0.5 text-[12.5px]"><Copy text={a.primary_ip} /></span>}
+          {a.primary_internal_ip && <span className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-0.5 text-[12.5px]"><span className="text-[10.5px] font-semibold uppercase tracking-wider text-fg-soft">{t("asset.internal")}</span><Copy text={a.primary_internal_ip} /></span>}
+          {a.primary_external_ip && <span className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-0.5 text-[12.5px]"><span className="text-[10.5px] font-semibold uppercase tracking-wider text-fg-soft">{t("asset.external")}</span><Copy text={a.primary_external_ip} /></span>}
           {a.environment && <Badge>{t("field.environment")}: {a.environment}</Badge>}
           {a.url && <a href={a.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-[12.5px] hover:border-brand hover:text-brand">{a.url.replace(/^https?:\/\//, "")} <ExternalLink size={11} /></a>}
           {a.sources.map((s) => <SourceChip key={s} kind={s} full />)}
@@ -208,8 +208,8 @@ function NetworkTab({ d, onRefresh }: { d: AssetDetail; onRefresh: () => void })
     if (!(await confirm.ask(t("common.confirmDelete")))) return;
     try { await del(`/ips/${id}`); onRefresh(); } catch (e) { toast.err(errMsg(e)); }
   };
-  const makePrimary = async (id: string) => {
-    try { await patch(`/ips/${id}`, { is_primary: true }); toast.ok(t("asset.primarySet")); onRefresh(); } catch (e) { toast.err(errMsg(e)); }
+  const togglePrimary = async (id: string, on: boolean) => {
+    try { await patch(`/ips/${id}`, { is_primary: on }); toast.ok(t(on ? "asset.primarySet" : "asset.primaryUnset")); onRefresh(); } catch (e) { toast.err(errMsg(e)); }
   };
   const unhide = async (network: string) => {
     try { await del(`/assets/${d.asset.id}/hidden-ips?network=${encodeURIComponent(network)}`); onRefresh(); } catch (e) { toast.err(errMsg(e)); }
@@ -228,7 +228,7 @@ function NetworkTab({ d, onRefresh }: { d: AssetDetail; onRefresh: () => void })
                   <tr key={ip.id}>
                     <td className="whitespace-nowrap font-mono text-[12.5px]">
                       <Copy text={ip.address} />
-                      {ip.is_primary && <Badge tone="brand" className="ml-2">{t("asset.primary")}</Badge>}
+                      <IpScopeBadge isPrimary={ip.is_primary} isPublic={ip.public} />
                       {ip.conflict && <Badge tone="crit" className="ml-2">{t("asset.conflict")}</Badge>}
                     </td>
                     <td>{p ? <Link to={`/ipam/prefixes/${p.id}`} className="font-mono text-[12.5px] hover:text-brand">{p.cidr}</Link> : <Badge tone="warn">{t("ipam.issueOrphan")}</Badge>}
@@ -239,7 +239,10 @@ function NetworkTab({ d, onRefresh }: { d: AssetDetail; onRefresh: () => void })
                     <td>{ip.source ? <SourceChip kind={ip.source} /> : <span className="text-[12px] text-fg-soft">{t("rel.manual")}</span>}</td>
                     <td className="whitespace-nowrap text-right">{can("editor") && (
                       <div className="inline-flex items-center gap-1">
-                        {!ip.is_primary && <button className={cx(iconBtn, "hover:text-brand")} title={t("asset.makePrimary")} aria-label={t("asset.makePrimary")} onClick={() => makePrimary(ip.id)}><Star size={14} /></button>}
+                        <button className={cx(iconBtn, ip.is_primary ? "text-brand" : "hover:text-brand")}
+                          title={ip.is_primary ? t("asset.unsetPrimary") : t("asset.makePrimaryHint", { scope: t(ip.public ? "asset.external" : "asset.internal") })}
+                          aria-label={ip.is_primary ? t("asset.unsetPrimary") : t("asset.makePrimary")} aria-pressed={ip.is_primary}
+                          onClick={() => togglePrimary(ip.id, !ip.is_primary)}><Star size={14} fill={ip.is_primary ? "currentColor" : "none"} /></button>
                         {ip.source
                           ? <button className={cx(iconBtn, "hover:text-fg")} title={t("asset.hideIP")} aria-label={t("asset.hideIP")} onClick={() => setHideAddr(ip.address)}><EyeOff size={14} /></button>
                           : <button className={cx(iconBtn, "hover:text-crit")} title={t("common.delete")} aria-label={t("common.delete")} onClick={() => delIP(ip.id)}><Trash2 size={14} /></button>}

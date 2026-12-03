@@ -485,12 +485,15 @@ func syncNetwork(ctx context.Context, tx pgx.Tx, recordID, assetID string, r con
 	return ApplyPrimary(ctx, tx, assetID)
 }
 
-// ApplyPrimary marks the asset's chosen primary address (assets.primary_address)
-// as the only primary one. Without a choice, existing flags stay untouched.
+// ApplyPrimary marks the asset's chosen primary addresses as the only primary
+// ones of their scope: assets.primary_address for internal addresses,
+// assets.primary_public_address for external ones. A scope without a choice
+// keeps its existing flags.
 func ApplyPrimary(ctx context.Context, tx pgx.Tx, assetID string) error {
-	_, err := tx.Exec(ctx, `UPDATE ip_addresses i SET is_primary = (host(i.address) = host(a.primary_address))
-		FROM assets a WHERE a.id=$1 AND i.asset_id=a.id AND a.primary_address IS NOT NULL
-		AND i.is_primary IS DISTINCT FROM (host(i.address) = host(a.primary_address))`, assetID)
+	_, err := tx.Exec(ctx, `UPDATE ip_addresses i SET is_primary = (host(i.address) = host(c.chosen))
+		FROM (SELECT i2.id, CASE WHEN ip_is_public(i2.address) THEN a.primary_public_address ELSE a.primary_address END AS chosen
+			FROM ip_addresses i2 JOIN assets a ON a.id=i2.asset_id WHERE a.id=$1) c
+		WHERE i.id=c.id AND c.chosen IS NOT NULL AND i.is_primary IS DISTINCT FROM (host(i.address) = host(c.chosen))`, assetID)
 	return err
 }
 

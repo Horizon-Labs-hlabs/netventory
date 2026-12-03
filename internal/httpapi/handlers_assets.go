@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net"
@@ -11,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"netventory/internal/audit"
 	"netventory/internal/engine"
@@ -45,6 +48,8 @@ type assetRow struct {
 	CreatedAt    time.Time       `json:"created_at" db:"created_at"`
 	UpdatedAt    time.Time       `json:"updated_at" db:"updated_at"`
 	PrimaryIP    *string         `json:"primary_ip" db:"primary_ip"`
+	PrimaryInt   *string         `json:"primary_internal_ip" db:"primary_internal_ip"`
+	PrimaryExt   *string         `json:"primary_external_ip" db:"primary_external_ip"`
 	Health       *string         `json:"health" db:"health"`
 	Sources      []string        `json:"sources" db:"sources"`
 	Environment  string          `json:"environment" db:"environment"`
@@ -56,7 +61,8 @@ const assetSelect = `SELECT a.id::text, a.name, a.type, a.status, a.hostname, a.
 	a.site_id::text, st.name AS site_name, a.owner, a.criticality, a.tags, a.custom, a.notes,
 	to_char(a.purchase_date,'YYYY-MM-DD') AS purchase_date, to_char(a.warranty_end,'YYYY-MM-DD') AS warranty_end, to_char(a.eol_date,'YYYY-MM-DD') AS eol_date,
 	a.locked_fields, a.last_seen_at, a.created_at, a.updated_at,
-	asset_primary_ip(a.id) AS primary_ip, asset_health(a.id) AS health, asset_sources(a.id) AS sources,
+	asset_primary_ip(a.id) AS primary_ip, asset_primary_ip_scope(a.id, false) AS primary_internal_ip,
+	asset_primary_ip_scope(a.id, true) AS primary_external_ip, asset_health(a.id) AS health, asset_sources(a.id) AS sources,
 	a.environment, a.url, asset_vuln_counts(a.id) AS vulns
 	FROM assets a LEFT JOIN sites st ON st.id=a.site_id`
 
@@ -713,11 +719,6 @@ func (s *Server) createIP(w http.ResponseWriter, r *http.Request) error {
 			in.Status = "reserved"
 		}
 	}
-	if in.IsPrimary && in.AssetID != nil {
-		if _, err := tx.Exec(ctx, `UPDATE ip_addresses SET is_primary=false WHERE asset_id=$1`, *in.AssetID); err != nil {
-			return err
-		}
-	}
 	var id string
 	if err := tx.QueryRow(ctx, `INSERT INTO ip_addresses(address, vrf_id, asset_id, interface_id, status, dns_name, is_primary, description)
 		VALUES ($1::inet,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text`, addr.String(), nullable(in.VRFID), nullable(in.AssetID), nullable(in.InterfaceID),
@@ -725,7 +726,7 @@ func (s *Server) createIP(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if in.IsPrimary && in.AssetID != nil {
-		if _, err := tx.Exec(ctx, `UPDATE assets SET primary_address=$2::inet, updated_at=now() WHERE id=$1`, *in.AssetID, addr.String()); err != nil {
+		if err := setPrimary(ctx, tx, *in.AssetID, addr.String(), true); err != nil {
 			return err
 		}
 	}
@@ -739,6 +740,32 @@ func (s *Server) createIP(w http.ResponseWriter, r *http.Request) error {
 	}
 	writeJSON(w, 201, map[string]string{"id": id, "address": addr.String()})
 	return nil
+}
+
+// setPrimary stars (on) or unstars an address of an asset. Internal and
+// external addresses (ip_is_public) each have their own primary: starring
+// replaces only the primary of the same scope. The choice is kept on the
+// asset so connector syncs re-apply it (engine.ApplyPrimary).
+func setPrimary(ctx context.Context, tx pgx.Tx, assetID, addr string, on bool) error {
+	if on {
+		if _, err := tx.Exec(ctx, `UPDATE ip_addresses SET is_primary=(host(address)=$2), updated_at=now()
+			WHERE asset_id=$1 AND ip_is_public(address)=ip_is_public($2::inet) AND is_primary IS DISTINCT FROM (host(address)=$2)`, assetID, addr); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE assets SET
+			primary_address=CASE WHEN ip_is_public($2::inet) THEN primary_address ELSE $2::inet END,
+			primary_public_address=CASE WHEN ip_is_public($2::inet) THEN $2::inet ELSE primary_public_address END,
+			updated_at=now() WHERE id=$1`, assetID, addr)
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE ip_addresses SET is_primary=false, updated_at=now() WHERE asset_id=$1 AND host(address)=$2 AND is_primary`, assetID, addr); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `UPDATE assets SET
+		primary_address=CASE WHEN host(primary_address)=$2 THEN NULL ELSE primary_address END,
+		primary_public_address=CASE WHEN host(primary_public_address)=$2 THEN NULL ELSE primary_public_address END,
+		updated_at=now() WHERE id=$1`, assetID, addr)
+	return err
 }
 
 func (s *Server) updateIP(w http.ResponseWriter, r *http.Request) error {
@@ -763,21 +790,13 @@ func (s *Server) updateIP(w http.ResponseWriter, r *http.Request) error {
 	if err := tx.QueryRow(ctx, `SELECT asset_id::text, host(address) FROM ip_addresses WHERE id=$1 FOR UPDATE`, id).Scan(&assetID, &addr); err != nil {
 		return err
 	}
-	if in.IsPrimary != nil && *in.IsPrimary && assetID != nil {
-		if _, err := tx.Exec(ctx, `UPDATE ip_addresses SET is_primary=false WHERE asset_id=$1`, *assetID); err != nil {
-			return err
-		}
-	}
-	if _, err := tx.Exec(ctx, `UPDATE ip_addresses SET status=COALESCE($2,status), dns_name=COALESCE($3,dns_name), is_primary=COALESCE($4,is_primary),
+	if _, err := tx.Exec(ctx, `UPDATE ip_addresses SET status=COALESCE($2,status), dns_name=COALESCE($3,dns_name),
+		is_primary=CASE WHEN $4::boolean IS NULL OR asset_id IS NOT NULL THEN is_primary ELSE $4 END,
 		description=COALESCE($5,description), updated_at=now() WHERE id=$1`, id, in.Status, in.DNSName, in.IsPrimary, in.Description); err != nil {
 		return err
 	}
 	if in.IsPrimary != nil && assetID != nil {
-		q := `UPDATE assets SET primary_address=$2::inet, updated_at=now() WHERE id=$1`
-		if !*in.IsPrimary {
-			q = `UPDATE assets SET primary_address=NULL, updated_at=now() WHERE id=$1 AND host(primary_address)=$2`
-		}
-		if _, err := tx.Exec(ctx, q, *assetID, addr); err != nil {
+		if err := setPrimary(ctx, tx, *assetID, addr, *in.IsPrimary); err != nil {
 			return err
 		}
 	}
@@ -1063,7 +1082,8 @@ func (s *Server) hideIP(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE assets SET primary_address=NULL WHERE id=$1 AND primary_address <<= $2::cidr`, id, p.String()); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE assets SET primary_address=CASE WHEN primary_address <<= $2::cidr THEN NULL ELSE primary_address END,
+		primary_public_address=CASE WHEN primary_public_address <<= $2::cidr THEN NULL ELSE primary_public_address END WHERE id=$1`, id, p.String()); err != nil {
 		return err
 	}
 	audit.Log(ctx, tx, a, "ip.hidden", "asset", id, name, map[string]any{"network": p.String(), "removed": tag.RowsAffected()})

@@ -9,7 +9,7 @@ import { useAuth } from "../lib/auth";
 import { ago, cx } from "../lib/util";
 import { AssetForm, SiteSelect } from "../components/AssetForm";
 import { CsvImport } from "../components/CsvImport";
-import { Badge, Button, Empty, ErrorBox, HealthBadge, PageHeader, SourceChip, Spinner, TypeIcon, VulnCounts } from "../components/ui";
+import { Badge, Button, Empty, ErrorBox, HealthBadge, PageHeader, SourceChip, Spinner, TypeIcon, VulnCounts, PrimaryIPs } from "../components/ui";
 
 const ALL_COLS = ["health", "type", "ip", "os", "site", "owner", "criticality", "vulns", "sources", "status", "last_seen", "serial", "vendor", "tags", "warranty"] as const;
 type Col = (typeof ALL_COLS)[number];
@@ -189,7 +189,7 @@ function cell(a: Asset, c: Col, t: TFunction) {
   switch (c) {
     case "health": return <HealthBadge h={a.health} />;
     case "type": return <span className="text-fg-soft">{t(`assetType.${a.type}`)}</span>;
-    case "ip": return a.primary_ip ? <span className="font-mono text-[12.5px]">{a.primary_ip}</span> : <span className="text-fg-soft">–</span>;
+    case "ip": return <PrimaryIPs internal={a.primary_internal_ip} external={a.primary_external_ip} />;
     case "os": return <span className="whitespace-nowrap">{[a.os, a.os_version].filter(Boolean).join(" ") || "–"}</span>;
     case "site": return a.site_name ?? <span className="text-fg-soft">–</span>;
     case "owner": return a.owner || <span className="text-fg-soft">–</span>;

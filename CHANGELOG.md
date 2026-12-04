@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- Agents: remote collectors ([netventory-agent](https://github.com/Horizon-Labs-hlabs/netventory-agent)) for networks the
+  server cannot reach. Agents register with a per-agent token, poll for configuration and jobs and push their results.
+- Agent-backed data sources: *Network scan* (ping, TCP ports, MAC/vendor, reverse DNS; ranges or IPAM subnets) and
+  *SNMP* (v2c/v3; switches, firewalls, Synology and QNAP NAS, custom OIDs).
+- *Scan with agent* on subnets, agent management page with one-time token and ready-made `docker run`/Compose snippets.
+
 ## [0.5.2] – 2026-12-03
 
 ### Added

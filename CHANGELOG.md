@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.6.2] – 2026-12-04
+
+### Fixed
+- Marking an IP address as primary (star on the asset's network tab) failed with "internal error".
+
 ## [0.6.1] – 2026-12-04
 
 ### Fixed
@@ -112,7 +117,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - First release: IPAM, asset inventory, relations and impact analysis, duplicate detection, dashboard, map, heatmap,
   local and OIDC login, connectors for Proxmox VE, VMware vCenter, Checkmk and Wazuh, Docker Compose and Helm deployment.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.5.1...v0.5.2

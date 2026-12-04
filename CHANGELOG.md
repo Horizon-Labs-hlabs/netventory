@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.6.3] – 2026-12-04
+
 ### Fixed
 - CSV asset import with a `vlan` column failed with "internal error" (untyped SQL parameter).
 
@@ -123,7 +125,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - First release: IPAM, asset inventory, relations and impact analysis, duplicate detection, dashboard, map, heatmap,
   local and OIDC login, connectors for Proxmox VE, VMware vCenter, Checkmk and Wazuh, Docker Compose and Helm deployment.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.5.2...v0.6.0

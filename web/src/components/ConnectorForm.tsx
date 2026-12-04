@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { get, post, put, type Connector, type VRF } from "../lib/api";
+import { get, isAgentKind, post, put, type Agent, type Connector, type Prefix, type VRF } from "../lib/api";
 import { errMsg } from "../lib/util";
 import { Button, ErrorBox, Field, Modal, Toggle, toast } from "./ui";
 
@@ -12,6 +12,20 @@ export const SCHEMA: Record<string, { secrets: string[]; options: string[] }> = 
   wazuh: { secrets: ["username", "password", "indexer_username", "indexer_password"], options: ["vrf_id", "indexer_url", "dashboard_url"] },
   pihole: { secrets: ["password"], options: ["dns_server"] },
   rancher: { secrets: ["token"], options: ["vrf_id", "clusters", "exclude_namespaces", "backup_check", "backup_max_age_hours"] },
+  agent_netscan: { secrets: [], options: ["targets", "prefix_ids", "exclude", "ports", "rate", "concurrency", "vrf_id"] },
+  agent_snmp: { secrets: ["community", "v3_user", "v3_auth_proto", "v3_auth_pass", "v3_priv_proto", "v3_priv_pass"],
+    options: ["hosts", "version", "profile", "port", "timeout", "retries", "type", "vendor", "custom_oids", "vrf_id"] },
+};
+const SNMP_PROFILES = ["auto", "switch", "firewall", "synology", "qnap", "custom"];
+const AUTH_PROTOS = ["SHA", "SHA256", "SHA512", "SHA224", "SHA384", "MD5"];
+const PRIV_PROTOS = ["AES", "AES256", "AES192", "AES256C", "AES192C", "DES"];
+const ASSET_TYPES = ["server", "vm", "client", "switch", "router", "firewall", "access_point", "storage", "printer", "iot", "phone", "other"];
+// Multi-line options are edited in a textarea; the server accepts comma, space or newline separators.
+const MULTILINE = new Set(["targets", "exclude", "hosts", "custom_oids"]);
+const PLACEHOLDER: Record<string, string> = {
+  targets: "192.168.10.0/24\n10.0.5.0/26", exclude: "192.168.10.1", ports: "common | 22,80,443,8000-8010", rate: "500", concurrency: "128",
+  hosts: "10.0.0.2\nsw-core.example.lan", port: "161", timeout: "5", retries: "1", vendor: "",
+  custom_oids: '[{"name":"temperature","oid":"1.3.6.1.4.1.99.1.0","mode":"get"}]',
 };
 // Example base URLs – the most common mistake is the Wazuh dashboard instead of its API.
 const URL_EXAMPLE: Record<string, string> = {
@@ -22,27 +36,42 @@ const URL_EXAMPLE: Record<string, string> = {
   rancher: "https://rancher.example.com",
   pihole: "https://pihole.example.com",
 };
-const SECRET_PLAIN = new Set(["token_id", "username", "indexer_username"]);
+const SECRET_PLAIN = new Set(["token_id", "username", "indexer_username", "v3_user"]);
 
-export function ConnectorForm({ open, onClose, connector, onSaved }: { open: boolean; onClose: () => void; connector?: Connector; onSaved?: (id: string) => void }) {
+export type ConnectorPreset = { kind: string; name?: string; options?: Record<string, string> };
+
+export function ConnectorForm({ open, onClose, connector, onSaved, preset }: { open: boolean; onClose: () => void; connector?: Connector; onSaved?: (id: string) => void; preset?: ConnectorPreset }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const vrfs = useQuery({ queryKey: ["vrfs"], queryFn: () => get<VRF[]>("/vrfs"), enabled: open });
-  const [kind, setKind] = useState(connector?.kind ?? "proxmox");
+  const [kind, setKind] = useState(connector?.kind ?? preset?.kind ?? "proxmox");
+  const agentKind = isAgentKind(kind);
+  const agents = useQuery({ queryKey: ["agents"], queryFn: () => get<Agent[]>("/agents"), enabled: open && agentKind });
+  const prefixes = useQuery({ queryKey: ["prefixes"], queryFn: () => get<Prefix[]>("/prefixes"), enabled: open && kind === "agent_netscan" });
   const [f, setF] = useState({
-    name: connector?.name ?? "", base_url: connector?.base_url ?? "", verify_tls: connector?.config.verify_tls ?? true, ca_pem: connector?.config.ca_pem ?? "",
-    enabled: connector?.enabled ?? true, inventory_interval: connector?.inventory_interval ?? 3600, status_interval: connector?.status_interval ?? 120,
+    name: connector?.name ?? preset?.name ?? "", base_url: connector?.base_url ?? "", verify_tls: connector?.config.verify_tls ?? true, ca_pem: connector?.config.ca_pem ?? "",
+    enabled: connector?.enabled ?? true, inventory_interval: connector?.inventory_interval ?? 3600, status_interval: connector?.status_interval ?? (preset?.kind === "agent_netscan" ? 600 : 120),
+    agent_id: connector?.agent_id ?? "",
   });
-  const [opts, setOpts] = useState<Record<string, string>>(connector?.config.options ?? {});
+  const [opts, setOpts] = useState<Record<string, string>>(connector?.config.options ?? preset?.options ?? {});
   const [secret, setSecret] = useState<Record<string, string>>({});
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sch = SCHEMA[kind];
+  const agentID = f.agent_id || (agents.data?.length === 1 ? agents.data[0].id : "");
+  const snmpV3 = kind === "agent_snmp" && opts.version === "3";
+  const visibleSecrets = kind === "agent_snmp" ? sch.secrets.filter((k) => (snmpV3 ? k !== "community" : k === "community")) : sch.secrets;
+  const selectedPrefixes = (opts.prefix_ids ?? "").split(/[\s,;]+/).filter(Boolean);
+  const togglePrefix = (id: string) => {
+    const next = selectedPrefixes.includes(id) ? selectedPrefixes.filter((x) => x !== id) : [...selectedPrefixes, id];
+    setOpts({ ...opts, prefix_ids: next.join(",") });
+  };
 
   const save = async () => {
     setErr(null); setBusy(true);
     const sec = Object.fromEntries(Object.entries(secret).filter(([, v]) => v !== ""));
-    const body = { ...f, kind, options: Object.fromEntries(Object.entries(opts).filter(([k]) => sch.options.includes(k))), secret: sec,
+    const body = { ...f, kind, agent_id: agentKind ? agentID : "", base_url: agentKind ? "" : f.base_url,
+      options: Object.fromEntries(Object.entries(opts).filter(([k, v]) => sch.options.includes(k) && v !== "")), secret: sec,
       inventory_interval: Number(f.inventory_interval), status_interval: Number(f.status_interval) };
     try {
       const r = connector ? await put<{ id: string }>(`/connectors/${connector.id}`, body) : await post<{ id: string }>("/connectors", body);
@@ -58,7 +87,7 @@ export function ConnectorForm({ open, onClose, connector, onSaved }: { open: boo
       <div className="grid gap-4">
         <ErrorBox error={err} />
         {!connector && (
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-6">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
             {Object.keys(SCHEMA).map((k) => (
               <button key={k} type="button" onClick={() => setKind(k)}
                 className={"rounded-xl border px-3 py-3 text-left " + (kind === k ? "border-brand bg-brand/8" : "border-line hover:border-brand/50")}>
@@ -70,30 +99,69 @@ export function ConnectorForm({ open, onClose, connector, onSaved }: { open: boo
         <p className="m-0 rounded-lg bg-soft px-3 py-2 text-[12.5px] text-fg-soft">{t(`sources.kindHint.${kind}`)}</p>
         <div className="grid gap-4 md:grid-cols-2">
           <Field label={t("common.name")}><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-          <Field label={t("sources.url")}><input className="input font-mono" placeholder={URL_EXAMPLE[kind] ?? "https://"} value={f.base_url} onChange={(e) => setF({ ...f, base_url: e.target.value })} /></Field>
-          {sch.secrets.map((k) => (
+          {agentKind ? (
+            <Field label={t("agents.agent")} hint={agents.data?.length === 0 ? t("agents.noneYet") : undefined}>
+              <select className="input" value={agentID} onChange={(e) => setF({ ...f, agent_id: e.target.value })}>
+                <option value="" disabled>{t("agents.pick")}</option>
+                {agents.data?.map((a) => <option key={a.id} value={a.id}>{a.name}{a.online ? "" : ` (${t("agents.offline")})`}</option>)}
+              </select>
+            </Field>
+          ) : <Field label={t("sources.url")}><input className="input font-mono" placeholder={URL_EXAMPLE[kind] ?? "https://"} value={f.base_url} onChange={(e) => setF({ ...f, base_url: e.target.value })} /></Field>}
+          {visibleSecrets.map((k) => (
             <Field key={k} label={t(`sources.secret.${k}`)} hint={connector?.has_secret ? t("sources.secretSet") : undefined}>
-              <input className="input" type={SECRET_PLAIN.has(k) ? "text" : "password"} autoComplete="off" value={secret[k] ?? ""}
-                onChange={(e) => setSecret({ ...secret, [k]: e.target.value })} placeholder={connector?.has_secret ? "••••••" : ""} />
+              {k === "v3_auth_proto" || k === "v3_priv_proto" ? (
+                <select className="input" value={secret[k] ?? ""} onChange={(e) => setSecret({ ...secret, [k]: e.target.value })}>
+                  <option value="">{connector?.has_secret ? t("sources.keep") : "–"}</option>
+                  {(k === "v3_auth_proto" ? AUTH_PROTOS : PRIV_PROTOS).map((p) => <option key={p} value={p}>{p}</option>)}
+                </select>
+              ) : (
+                <input className="input" type={SECRET_PLAIN.has(k) ? "text" : "password"} autoComplete="off" value={secret[k] ?? ""}
+                  onChange={(e) => setSecret({ ...secret, [k]: e.target.value })} placeholder={connector?.has_secret ? "••••••" : ""} />
+              )}
             </Field>
           ))}
           {sch.options.map((k) => (
-            <Field key={k} label={t(`sources.option.${k}`)}>
+            <Field key={k} label={t(`sources.option.${k}`)} className={MULTILINE.has(k) || k === "prefix_ids" ? "md:col-span-2" : undefined}>
               {k === "vrf_id" ? (
                 <select className="input" value={opts[k] ?? ""} onChange={(e) => setOpts({ ...opts, [k]: e.target.value })}>
                   <option value="">{t("common.global")}</option>{vrfs.data?.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                 </select>
-              ) : <input className="input font-mono" value={opts[k] ?? ""} onChange={(e) => setOpts({ ...opts, [k]: e.target.value })} />}
+              ) : k === "prefix_ids" ? (
+                <div className="max-h-40 overflow-y-auto rounded-lg border border-line p-2 scroll-thin">
+                  {prefixes.data?.length ? prefixes.data.map((p) => (
+                    <label key={p.id} className="flex cursor-pointer items-center gap-2 py-0.5 text-[12.5px]">
+                      <input type="checkbox" checked={selectedPrefixes.includes(p.id)} onChange={() => togglePrefix(p.id)} />
+                      <span className="font-mono">{p.cidr}</span><span className="truncate text-fg-soft">{[p.vrf_name, p.description].filter(Boolean).join(" · ")}</span>
+                    </label>
+                  )) : <span className="text-[12.5px] text-fg-soft">{t("common.noData")}</span>}
+                </div>
+              ) : k === "version" ? (
+                <select className="input" value={opts[k] ?? "2c"} onChange={(e) => setOpts({ ...opts, [k]: e.target.value })}>
+                  <option value="2c">SNMP v2c</option><option value="3">SNMP v3</option>
+                </select>
+              ) : k === "profile" ? (
+                <select className="input" value={opts[k] ?? "auto"} onChange={(e) => setOpts({ ...opts, [k]: e.target.value })}>
+                  {SNMP_PROFILES.map((p) => <option key={p} value={p}>{t(`agents.profiles.${p}`)}</option>)}
+                </select>
+              ) : k === "type" ? (
+                <select className="input" value={opts[k] ?? ""} onChange={(e) => setOpts({ ...opts, [k]: e.target.value })}>
+                  <option value="">{t("agents.typeAuto")}</option>{ASSET_TYPES.map((a) => <option key={a} value={a}>{t(`assetType.${a}`)}</option>)}
+                </select>
+              ) : MULTILINE.has(k) ? (
+                <textarea className="input min-h-16 font-mono text-[12px]" placeholder={PLACEHOLDER[k]} value={opts[k] ?? ""} onChange={(e) => setOpts({ ...opts, [k]: e.target.value })} />
+              ) : <input className="input font-mono" placeholder={PLACEHOLDER[k]} value={opts[k] ?? ""} onChange={(e) => setOpts({ ...opts, [k]: e.target.value })} />}
             </Field>
           ))}
           <Field label={t("sources.invInterval")}><input className="input" type="number" min={300} value={f.inventory_interval} onChange={(e) => setF({ ...f, inventory_interval: Number(e.target.value) })} /></Field>
           <Field label={t("sources.statusInterval")}><input className="input" type="number" min={60} value={f.status_interval} onChange={(e) => setF({ ...f, status_interval: Number(e.target.value) })} /></Field>
         </div>
-        <Toggle checked={f.verify_tls} onChange={(v) => setF({ ...f, verify_tls: v })} label={t("sources.verifyTLS")} />
-        {!f.verify_tls && <p className="m-0 text-[12.5px] text-warn">{t("sources.verifyTLSOff")}</p>}
-        <Field label={t("sources.ca") + ` (${t("common.optional")})`}>
-          <textarea className="input min-h-20 font-mono text-[11.5px]" placeholder="-----BEGIN CERTIFICATE-----" value={f.ca_pem} onChange={(e) => setF({ ...f, ca_pem: e.target.value })} />
-        </Field>
+        {!agentKind && <>
+          <Toggle checked={f.verify_tls} onChange={(v) => setF({ ...f, verify_tls: v })} label={t("sources.verifyTLS")} />
+          {!f.verify_tls && <p className="m-0 text-[12.5px] text-warn">{t("sources.verifyTLSOff")}</p>}
+          <Field label={t("sources.ca") + ` (${t("common.optional")})`}>
+            <textarea className="input min-h-20 font-mono text-[11.5px]" placeholder="-----BEGIN CERTIFICATE-----" value={f.ca_pem} onChange={(e) => setF({ ...f, ca_pem: e.target.value })} />
+          </Field>
+        </>}
         <Toggle checked={f.enabled} onChange={(v) => setF({ ...f, enabled: v })} label={t("common.enabled")} />
       </div>
     </Modal>

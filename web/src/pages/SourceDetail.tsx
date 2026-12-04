@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, CheckCircle2, Pencil, PlugZap, RefreshCw, Search, Trash2, XCircle } from "lucide-react";
-import { del, get, post, type Connector, type SourceRecord } from "../lib/api";
+import { del, get, post, type AgentJob, type Connector, type SourceRecord } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import i18n from "../lib/i18n";
 import { ago, errMsg, fmtDate } from "../lib/util";
@@ -20,7 +20,19 @@ function runSummary(s: Record<string, number | string>, kind: string) {
 }
 
 type Run = { id: number; kind: string; started_at: string; finished_at: string | null; ok: boolean | null; error: string; stats: Record<string, number | string> | null };
-type TestRes = { ok: boolean; error?: string; result?: { version: string; message: string; warnings: string[] | null } };
+type TestRes = { ok: boolean; error?: string; result?: { version: string; message: string; warnings: string[] | null }; pending?: boolean; job_id?: string };
+
+// Agent sources are tested by their agent: wait for the job (max. 3 minutes).
+async function waitForJob(jobID: string): Promise<TestRes> {
+  const until = Date.now() + 180_000;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const j = await get<AgentJob>(`/agent-jobs/${jobID}`);
+    if (j.state === "done") return { ok: true, result: j.result ?? undefined };
+    if (j.state === "failed") return { ok: false, error: j.error };
+  }
+  return { ok: false, error: i18n.t("agents.testTimeout") };
+}
 
 export function SourceDetailPage() {
   const { id = "" } = useParams();
@@ -44,7 +56,10 @@ export function SourceDetailPage() {
 
   const runTest = async () => {
     setTesting(true); setTest(null);
-    try { setTest(await post<TestRes>(`/connectors/${id}/test`)); } catch (e) { setTest({ ok: false, error: errMsg(e) }); } finally { setTesting(false); }
+    try {
+      const r = await post<TestRes>(`/connectors/${id}/test`);
+      setTest(r.pending && r.job_id ? await waitForJob(r.job_id) : r);
+    } catch (e) { setTest({ ok: false, error: errMsg(e) }); } finally { setTesting(false); }
   };
   const sync = async () => {
     try { await post(`/connectors/${id}/sync`); toast.ok(t("sources.syncing")); void q.refetch(); } catch (e) { toast.err(errMsg(e)); }
@@ -80,8 +95,16 @@ export function SourceDetailPage() {
       <div className="mb-5 grid gap-5 lg:grid-cols-[1fr_2fr]">
         <Card title={t("common.details")}>
           <dl className="m-0">
-            <KV label={t("sources.url")} mono>{c.base_url}</KV>
-            <KV label={t("sources.verifyTLS")}>{c.config.verify_tls ? t("common.yes") : <span className="text-warn">{t("common.no")}</span>}</KV>
+            {c.agent_id ? (
+              <KV label={t("agents.agent")}>
+                <Link to="/agents" className="inline-flex items-center gap-1.5 hover:text-brand">
+                  <span className={"h-2 w-2 rounded-full " + (c.agent_online ? "bg-brand" : "bg-crit")} />{c.agent_name} · {c.agent_online ? t("agents.online") : t("agents.offline")}
+                </Link>
+              </KV>
+            ) : <>
+              <KV label={t("sources.url")} mono>{c.base_url}</KV>
+              <KV label={t("sources.verifyTLS")}>{c.config.verify_tls ? t("common.yes") : <span className="text-warn">{t("common.no")}</span>}</KV>
+            </>}
             <KV label={t("sources.invInterval")}>{c.inventory_interval}</KV>
             <KV label={t("sources.statusInterval")}>{c.status_interval}</KV>
             <KV label={t("sources.lastInventory")}>{ago(c.last_inventory_at)}</KV>

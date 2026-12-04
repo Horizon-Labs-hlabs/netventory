@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -19,6 +20,10 @@ var connectorSchema = map[string]struct{ secrets, options []string }{
 	"wazuh":   {[]string{"username", "password", "indexer_username", "indexer_password"}, []string{"vrf_id", "indexer_url", "dashboard_url"}},
 	"pihole":  {[]string{"password"}, []string{"dns_server"}},
 	"rancher": {[]string{"token"}, []string{"vrf_id", "clusters", "exclude_namespaces", "backup_check", "backup_max_age_hours"}},
+	// Collected by a netventory-agent (see handlers_agents.go).
+	"agent_netscan": {[]string{}, []string{"vrf_id", "targets", "prefix_ids", "exclude", "ports", "rate", "concurrency"}},
+	"agent_snmp": {[]string{"community", "v3_user", "v3_auth_proto", "v3_auth_pass", "v3_priv_proto", "v3_priv_pass"},
+		[]string{"vrf_id", "hosts", "port", "version", "profile", "custom_oids", "type", "vendor", "timeout", "retries"}},
 }
 
 type connectorRow struct {
@@ -38,23 +43,30 @@ type connectorRow struct {
 	Records           int                    `json:"records" db:"records"`
 	Assets            int                    `json:"assets" db:"assets"`
 	DNSRecords        int                    `json:"dns_records" db:"dns_records"`
+	AgentID           *string                `json:"agent_id" db:"agent_id"`
+	AgentName         *string                `json:"agent_name" db:"agent_name"`
+	AgentOnline       bool                   `json:"agent_online" db:"agent_online"`
+	AgentBusy         bool                   `json:"-" db:"agent_busy"`
 	Running           bool                   `json:"running" db:"-"`
 }
 
-const connectorSelect = `SELECT id::text, name, kind, base_url, config, secret IS NOT NULL AS has_secret, enabled, inventory_interval, status_interval,
-	last_inventory_at, last_status_at, last_error,
+const connectorSelect = `SELECT c.id::text AS id, c.name, c.kind, c.base_url, c.config, c.secret IS NOT NULL AS has_secret, c.enabled, c.inventory_interval, c.status_interval,
+	c.last_inventory_at, c.last_status_at, c.last_error,
 	(SELECT count(*) FROM source_records s WHERE s.connector_id=c.id AND NOT s.gone)::int AS records,
 	(SELECT count(DISTINCT asset_id) FROM source_records s WHERE s.connector_id=c.id AND NOT s.gone)::int AS assets,
-	(SELECT count(*) FROM dns_records d WHERE d.connector_id=c.id)::int AS dns_records
-	FROM connectors c`
+	(SELECT count(*) FROM dns_records d WHERE d.connector_id=c.id)::int AS dns_records,
+	c.agent_id::text AS agent_id, a.name AS agent_name,
+	COALESCE(a.enabled AND a.last_seen_at > now() - make_interval(secs => a.poll_interval * 3), false) AS agent_online,
+	EXISTS(SELECT 1 FROM agent_jobs j WHERE j.connector_id=c.id AND j.type='run' AND j.state IN ('pending','running')) AS agent_busy
+	FROM connectors c LEFT JOIN agents a ON a.id = c.agent_id`
 
 func (s *Server) listConnectors(w http.ResponseWriter, r *http.Request) error {
-	rows, err := list[connectorRow](r.Context(), s.db, connectorSelect+` ORDER BY name`)
+	rows, err := list[connectorRow](r.Context(), s.db, connectorSelect+` ORDER BY c.name`)
 	if err != nil {
 		return err
 	}
 	for i := range rows {
-		rows[i].Running = s.engine.IsRunning(rows[i].ID)
+		rows[i].Running = s.engine.IsRunning(rows[i].ID) || rows[i].AgentBusy
 		rows[i].SecretKeys = connectorSchema[rows[i].Kind].secrets
 	}
 	writeJSON(w, 200, rows)
@@ -63,11 +75,11 @@ func (s *Server) listConnectors(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) getConnector(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	c, err := one[connectorRow](ctx, s.db, connectorSelect+` WHERE id=$1`, r.PathValue("id"))
+	c, err := one[connectorRow](ctx, s.db, connectorSelect+` WHERE c.id=$1`, r.PathValue("id"))
 	if err != nil {
 		return err
 	}
-	c.Running = s.engine.IsRunning(c.ID)
+	c.Running = s.engine.IsRunning(c.ID) || c.AgentBusy
 	c.SecretKeys = connectorSchema[c.Kind].secrets
 	type run struct {
 		ID         int64           `json:"id" db:"id"`
@@ -97,6 +109,7 @@ type connectorInput struct {
 	Enabled           bool              `json:"enabled"`
 	InventoryInterval int               `json:"inventory_interval"`
 	StatusInterval    int               `json:"status_interval"`
+	AgentID           string            `json:"agent_id"` // agent kinds only
 }
 
 func (in *connectorInput) validate() error {
@@ -107,10 +120,21 @@ func (in *connectorInput) validate() error {
 	if strings.TrimSpace(in.Name) == "" || len(in.Name) > 100 {
 		return errBad("invalid_name", "name required (max 100)")
 	}
-	if _, err := connector.ParseBaseURL(in.BaseURL); err != nil {
-		return errBad("invalid_url", err.Error())
+	if engine.IsAgentKind(in.Kind) {
+		if !uuidRe.MatchString(in.AgentID) {
+			return errBad("invalid_agent", "an agent is required for this source")
+		}
+		in.BaseURL = "agent:" + in.AgentID
+		if err := validateAgentSource(in); err != nil {
+			return err
+		}
+	} else {
+		in.AgentID = ""
+		if _, err := connector.ParseBaseURL(in.BaseURL); err != nil {
+			return errBad("invalid_url", err.Error())
+		}
+		in.BaseURL = strings.TrimRight(strings.TrimSpace(in.BaseURL), "/")
 	}
-	in.BaseURL = strings.TrimRight(strings.TrimSpace(in.BaseURL), "/")
 	for k := range in.Secret {
 		if !contains(sch.secrets, k) {
 			return errBad("invalid_secret", "unknown credential field "+k)
@@ -158,6 +182,11 @@ func (s *Server) saveConnector(w http.ResponseWriter, r *http.Request) error {
 	if err := in.validate(); err != nil {
 		return err
 	}
+	if engine.IsAgentKind(in.Kind) {
+		if err := s.checkAgentSource(ctx, &in); err != nil {
+			return err
+		}
+	}
 	cfg, _ := json.Marshal(engine.ConnectorConfig{VerifyTLS: in.VerifyTLS, CAPEM: in.CAPEM, Options: in.Options})
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -166,12 +195,12 @@ func (s *Server) saveConnector(w http.ResponseWriter, r *http.Request) error {
 	defer func() { _ = tx.Rollback(ctx) }()
 	created := id == ""
 	if created {
-		if err := tx.QueryRow(ctx, `INSERT INTO connectors(name, kind, base_url, config, enabled, inventory_interval, status_interval) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id::text`,
-			in.Name, in.Kind, in.BaseURL, cfg, in.Enabled, in.InventoryInterval, in.StatusInterval).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO connectors(name, kind, base_url, config, enabled, inventory_interval, status_interval, agent_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text`,
+			in.Name, in.Kind, in.BaseURL, cfg, in.Enabled, in.InventoryInterval, in.StatusInterval, nullable(&in.AgentID)).Scan(&id); err != nil {
 			return err
 		}
-	} else if _, err := tx.Exec(ctx, `UPDATE connectors SET name=$2, base_url=$3, config=$4, enabled=$5, inventory_interval=$6, status_interval=$7, updated_at=now() WHERE id=$1`,
-		id, in.Name, in.BaseURL, cfg, in.Enabled, in.InventoryInterval, in.StatusInterval); err != nil {
+	} else if _, err := tx.Exec(ctx, `UPDATE connectors SET name=$2, base_url=$3, config=$4, enabled=$5, inventory_interval=$6, status_interval=$7, agent_id=$8, updated_at=now() WHERE id=$1`,
+		id, in.Name, in.BaseURL, cfg, in.Enabled, in.InventoryInterval, in.StatusInterval, nullable(&in.AgentID)); err != nil {
 		return err
 	}
 	if len(in.Secret) > 0 {
@@ -205,7 +234,7 @@ func (s *Server) saveConnector(w http.ResponseWriter, r *http.Request) error {
 		action = "connector.created"
 	}
 	audit.Log(ctx, tx, actor(r), action, "connector", id, in.Name, map[string]any{"kind": in.Kind, "base_url": in.BaseURL, "verify_tls": in.VerifyTLS,
-		"options": in.Options, "enabled": in.Enabled, "credentials_changed": changedKeys})
+		"options": in.Options, "enabled": in.Enabled, "agent_id": in.AgentID, "credentials_changed": changedKeys})
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
@@ -234,6 +263,17 @@ func (s *Server) deleteConnector(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) testConnector(w http.ResponseWriter, r *http.Request) error {
+	if agent, err := s.isAgentSource(r.Context(), r.PathValue("id")); err != nil {
+		return err
+	} else if agent {
+		// The agent runs the test; the UI polls GET /api/agent-jobs/{job_id}.
+		jobID, _, err := s.enqueueAgentJob(r.Context(), r.PathValue("id"), "test")
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 202, map[string]any{"ok": true, "pending": true, "job_id": jobID})
+		return nil
+	}
 	res, err := s.engine.Test(r.Context(), r.PathValue("id"))
 	if err != nil {
 		writeJSON(w, 200, map[string]any{"ok": false, "error": truncate(err.Error(), 500)})
@@ -245,14 +285,18 @@ func (s *Server) testConnector(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) syncConnector(w http.ResponseWriter, r *http.Request) error {
 	id := r.PathValue("id")
-	var exists bool
-	if err := s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM connectors WHERE id=$1)`, id).Scan(&exists); err != nil {
+	agent, err := s.isAgentSource(r.Context(), id)
+	if err != nil {
 		return err
 	}
-	if !exists {
-		return errNotFound()
+	var started bool
+	if agent {
+		if _, started, err = s.enqueueAgentJob(r.Context(), id, "run"); err != nil {
+			return err
+		}
+	} else {
+		started = s.engine.Trigger(id)
 	}
-	started := s.engine.Trigger(id)
 	audit.Log(r.Context(), s.db, actor(r), "connector.sync_triggered", "connector", id, "", nil)
 	writeJSON(w, 202, map[string]bool{"started": started})
 	return nil
@@ -268,4 +312,11 @@ func (s *Server) listRecords(w http.ResponseWriter, r *http.Request) error {
 	}
 	writeJSON(w, 200, rows)
 	return nil
+}
+
+// isAgentSource returns whether the source is collected by an agent (404 if unknown).
+func (s *Server) isAgentSource(ctx context.Context, id string) (bool, error) {
+	var agent bool
+	err := s.db.QueryRow(ctx, `SELECT agent_id IS NOT NULL FROM connectors WHERE id=$1`, id).Scan(&agent)
+	return agent, err
 }

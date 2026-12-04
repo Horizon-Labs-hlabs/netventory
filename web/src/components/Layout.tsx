@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
-  AppWindow, AtSign, Boxes, Cable, Combine, Globe, Grid3x3, Languages, LayoutDashboard, LogOut, MapPin, Menu, Moon, Network, PlugZap, ScrollText,
+  AppWindow, AtSign, Boxes, RadioTower, Cable, Combine, Globe, Grid3x3, Languages, LayoutDashboard, LogOut, MapPin, Menu, Moon, Network, PlugZap, ScrollText,
   Search, ShieldAlert, Settings, Share2, Sun, SunMoon, UserCog, UserRound, Users, Waypoints, X,
 } from "lucide-react";
 import { get, post } from "../lib/api";
@@ -109,6 +109,7 @@ export function Layout() {
         </Group>
         <Group label={t("nav.sources")}>
           <Item to="/sources" icon={<PlugZap size={17} />}>{t("nav.sources")}</Item>
+          <Item to="/agents" icon={<RadioTower size={17} />}>{t("nav.agents")}</Item>
         </Group>
         {can("admin") && (
           <Group label={t("nav.admin")}>

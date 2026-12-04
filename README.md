@@ -191,6 +191,8 @@ are never returned by the API. The UI never queries the source systems live – 
 | Wazuh 4.x | API user with read-only policy (+ optional indexer user) | agents, hardware serial, OS, interfaces/IPs, CVE findings (indexer) | agent state, keepalive, SCA score, vulnerabilities |
 | Rancher 2.7+ / Kubernetes | API token of a user with read-only access to the clusters | clusters, nodes (system UUID, IPs), applications, Trivy `VulnerabilityReports` | cluster state, node readiness, workload readiness, Velero backups |
 | Pi-hole v6 (v5 legacy) | web or app password (v5: API token) | local DNS records → DNS inventory | name resolution, service probe |
+| Network scan (via agent) | none – a [netventory-agent](https://github.com/Horizon-Labs-hlabs/netventory-agent) inside the network | live hosts, MAC + vendor, reverse DNS, open TCP ports | host up/down |
+| SNMP (via agent) | SNMP v2c community or v3 user (read-only) | switches, firewalls, Synology/QNAP NAS, custom OIDs: model, serial, firmware, interfaces, LLDP neighbours | reachability, ports, disks/RAID |
 
 **Rancher:** platform namespaces (`kube-*`, `cattle-*`, `fleet-*`, `cert-manager`, `ingress-nginx`, …) are skipped by
 default – override with the *exclude namespaces* option. Findings of skipped workloads are attached to the cluster asset.
@@ -198,6 +200,14 @@ If Velero runs in a cluster, every application is checked against the Velero `Ba
 (and label selector): a failed newest backup turns the app critical, a partial or older-than-26 h backup a warning.
 By default a backup is only *required* for apps with a StatefulSet (`backup_check`: `stateful` | `all` | `off`).
 The read-only role needs `get`/`list` on `velero.io` `backups` and `schedules`.
+
+### Agents
+
+Networks the server cannot reach – branch offices, OT/IoT segments, a home lab behind NAT – are covered by
+**[netventory-agent](https://github.com/Horizon-Labs-hlabs/netventory-agent)**, a small container for amd64 and arm64
+(e.g. a Raspberry Pi). The agent only gets the Netventory URL and its token; it polls Netventory over HTTPS for its
+configuration and jobs and pushes results back – no inbound ports. Agents, their data sources and the ranges to scan are
+managed under *Data sources → Agents*; any IPAM subnet can be scanned with *Scan with agent*. Details: [docs/agents.md](docs/agents.md).
 
 ## Security
 

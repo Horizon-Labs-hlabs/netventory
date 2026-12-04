@@ -101,7 +101,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	h("POST /api/prefixes/import", roleEditor, s.importPrefixes)
 	h("GET /api/prefixes/{id}", roleViewer, s.getPrefix)
 	h("PUT /api/prefixes/{id}", roleEditor, s.savePrefix)
-	h("DELETE /api/prefixes/{id}", roleEditor, s.deleteRow("prefixes", "prefix"))
+	h("DELETE /api/prefixes/{id}", roleEditor, s.deletePrefix)
 	h("POST /api/prefixes/{id}/next-free", roleViewer, s.nextFree)
 	h("POST /api/prefixes/{id}/ranges", roleEditor, s.saveRange)
 	h("DELETE /api/ranges/{id}", roleEditor, s.deleteRow("ip_ranges", "range"))
@@ -119,6 +119,22 @@ func (s *Server) routes(mux *http.ServeMux) {
 	h("POST /api/connectors/{id}/test", roleAdmin, s.testConnector)
 	h("POST /api/connectors/{id}/sync", roleEditor, s.syncConnector)
 	h("GET /api/records", roleViewer, s.listRecords)
+
+	// agents (remote collectors)
+	h("GET /api/agents", roleViewer, s.listAgents)
+	h("POST /api/agents", roleAdmin, s.createAgent)
+	h("PATCH /api/agents/{id}", roleAdmin, s.updateAgent)
+	h("DELETE /api/agents/{id}", roleAdmin, s.deleteAgent)
+	h("POST /api/agents/{id}/rotate-token", roleAdmin, s.rotateAgentToken)
+	h("GET /api/agent-jobs/{id}", roleViewer, s.getAgentJob)
+
+	// agent-side API: own token type, never a user principal
+	a := func(pattern string, maxBody int64, fn handlerFunc) { s.agentHandle(mux, pattern, maxBody, fn) }
+	a("POST /api/agent/v1/register", agentMaxBody, s.agentRegister)
+	a("GET /api/agent/v1/poll", agentMaxBody, s.agentPoll)
+	a("GET /api/agent/v1/config", agentMaxBody, s.agentGetConfig)
+	a("POST /api/agent/v1/results/{id}", agentMaxResults, s.agentResults)
+	a("POST /api/agent/v1/jobs/{id}/result", agentMaxBody, s.agentJobResult)
 
 	// administration
 	h("GET /api/users", roleAdmin, s.listUsers)

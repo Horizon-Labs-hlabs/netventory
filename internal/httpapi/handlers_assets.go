@@ -748,8 +748,10 @@ func (s *Server) createIP(w http.ResponseWriter, r *http.Request) error {
 // asset so connector syncs re-apply it (engine.ApplyPrimary).
 func setPrimary(ctx context.Context, tx pgx.Tx, assetID, addr string, on bool) error {
 	if on {
-		if _, err := tx.Exec(ctx, `UPDATE ip_addresses SET is_primary=(host(address)=$2), updated_at=now()
-			WHERE asset_id=$1 AND ip_is_public(address)=ip_is_public($2::inet) AND is_primary IS DISTINCT FROM (host(address)=$2)`, assetID, addr); err != nil {
+		// $2 is compared as text (host()) and as inet: cast every use, or
+		// Postgres deduces one type and the other comparison fails.
+		if _, err := tx.Exec(ctx, `UPDATE ip_addresses SET is_primary=(host(address)=$2::text), updated_at=now()
+			WHERE asset_id=$1 AND ip_is_public(address)=ip_is_public($2::text::inet) AND is_primary IS DISTINCT FROM (host(address)=$2::text)`, assetID, addr); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `UPDATE assets SET

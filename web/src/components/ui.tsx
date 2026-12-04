@@ -181,10 +181,16 @@ export function Spinner({ label }: { label?: string }) {
   );
 }
 
+// ErrorBox scrolls itself into view: in long forms (modals) it sits at the
+// top while the user clicked a button at the bottom.
 export function ErrorBox({ error }: { error: unknown }) {
-  if (!error) return null;
-  const msg = error instanceof Error ? error.message : String(error);
-  return <div className="rounded-lg border border-crit/40 bg-crit/8 px-3 py-2 text-[13px] text-[#c2412a] dark:text-crit">{msg}</div>;
+  const ref = useRef<HTMLDivElement>(null);
+  const msg = !error ? "" : error instanceof Error ? error.message : String(error);
+  useEffect(() => {
+    if (msg) ref.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [msg]);
+  if (!msg) return null;
+  return <div ref={ref} role="alert" className="rounded-lg border border-crit/40 bg-crit/8 px-3 py-2 text-[13px] text-[#c2412a] dark:text-crit">{msg}</div>;
 }
 
 export function KV({ label, children, mono }: { label: ReactNode; children: ReactNode; mono?: boolean }) {

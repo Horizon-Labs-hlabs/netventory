@@ -116,7 +116,17 @@ export interface Connector {
   config: { verify_tls: boolean; ca_pem?: string; options?: Record<string, string> };
   secret_keys: string[]; has_secret: boolean; enabled: boolean; inventory_interval: number; status_interval: number;
   last_inventory_at: string | null; last_status_at: string | null; last_error: string; records: number; assets: number; dns_records: number; running: boolean;
+  agent_id: string | null; agent_name: string | null; agent_online: boolean;
 }
+export interface Agent {
+  id: string; name: string; token_prefix: string; enabled: boolean; poll_interval: number; hostname: string; version: string; arch: string; os: string;
+  ips: string[]; remote_ip: string; registered_at: string | null; last_seen_at: string | null; online: boolean; sources: number; created_at: string;
+}
+export interface AgentJob {
+  id: string; agent_id: string; connector_id: string; type: "run" | "test"; state: "pending" | "running" | "done" | "failed";
+  result: { version: string; message: string; warnings: string[] | null } | null; error: string; created_at: string; finished_at: string | null;
+}
+export const isAgentKind = (kind: string) => kind.startsWith("agent_");
 export interface AuditEntry {
   id: number; at: string; username: string; ip: string; action: string; entity_type: string; entity_id: string; summary: string; diff: unknown;
 }

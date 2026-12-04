@@ -2,12 +2,13 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, Pencil, Plus, Radar, Sparkles, Trash2 } from "lucide-react";
 import { del, get, post, type IP, type Prefix } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { intToV4, parseCidr, v4ToInt } from "../lib/ip";
 import { cx, errMsg } from "../lib/util";
 import { PrefixForm } from "../components/PrefixForm";
+import { ConnectorForm } from "../components/ConnectorForm";
 import { Badge, Button, Card, Copy, ErrorBox, Field, KV, Modal, PageHeader, SourceChip, Spinner, TypeIcon, UtilBar, toast, useConfirm } from "../components/ui";
 import { IpDnsCell } from "../components/DnsLinks";
 import { AssignIP } from "./AssetDetail";
@@ -30,6 +31,7 @@ export function PrefixDetailPage() {
   const confirm = useConfirm();
   const q = useQuery({ queryKey: ["prefix", id], queryFn: () => get<Detail>(`/prefixes/${id}`) });
   const [edit, setEdit] = useState(false);
+  const [scan, setScan] = useState(false);
   const [child, setChild] = useState(false);
   const [assign, setAssign] = useState<{ address?: string } | null>(null);
   const [range, setRange] = useState(false);
@@ -84,6 +86,7 @@ export function PrefixDetailPage() {
         actions={<>
           {!p.is_pool && <Button variant="primary" icon={<Sparkles size={15} />} onClick={nextFree}>{t("ipam.nextFree")}</Button>}
           {can("editor") && <Button icon={<Plus size={15} />} onClick={() => setChild(true)}>{t("ipam.newPrefix")}</Button>}
+          {can("admin") && <Button icon={<Radar size={15} />} onClick={() => setScan(true)}>{t("agents.scanPrefix")}</Button>}
           {can("editor") && <Button icon={<Pencil size={15} />} onClick={() => setEdit(true)}>{t("common.edit")}</Button>}
           {can("editor") && <Button variant="danger" icon={<Trash2 size={15} />} onClick={remove} />}
         </>}>
@@ -192,6 +195,8 @@ export function PrefixDetailPage() {
       </div>
 
       <PrefixForm open={edit} onClose={() => setEdit(false)} prefix={p} />
+      {scan && <ConnectorForm open={scan} onClose={() => setScan(false)} onSaved={(cid) => nav(`/sources/${cid}`)}
+        preset={{ kind: "agent_netscan", name: `Scan ${p.cidr}`, options: { prefix_ids: p.id, ports: "common", ...(p.vrf_id ? { vrf_id: p.vrf_id } : {}) } }} />}
       <PrefixForm open={child} onClose={() => setChild(false)} onSaved={(nid) => nav(`/ipam/prefixes/${nid}`)} />
       {assign && <AssignIP key={assign.address} open onClose={() => setAssign(null)} prefixId={p.id} address={assign.address} onDone={refresh} />}
       <RangeForm open={range} onClose={() => setRange(false)} prefixId={p.id} onDone={refresh} />

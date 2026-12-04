@@ -29,6 +29,7 @@ import { UsersPage } from "./pages/admin/Users";
 import { OidcPage } from "./pages/admin/Oidc";
 import { SettingsPage } from "./pages/admin/Settings";
 import { AuditPage } from "./pages/admin/Audit";
+import { AgentsPage } from "./pages/Agents";
 import { ProfilePage } from "./pages/Profile";
 
 // Cytoscape + ELK are big; load the map on demand.
@@ -89,6 +90,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="heatmap" element={<HeatmapPage />} />
               <Route path="sources" element={<SourcesPage />} />
               <Route path="sources/:id" element={<SourceDetailPage />} />
+              <Route path="agents" element={<AgentsPage />} />
               <Route path="merge" element={<MergePage />} />
               <Route path="profile" element={<ProfilePage />} />
               <Route path="admin/users" element={<AdminOnly><UsersPage /></AdminOnly>} />

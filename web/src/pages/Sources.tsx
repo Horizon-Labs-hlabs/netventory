@@ -33,7 +33,11 @@ export function SourcesPage() {
                 <div className="min-w-0 flex-1">
                   <SourceChip kind={c.kind} full />
                   <Link to={`/sources/${c.id}`} className="mt-2 block truncate font-head text-[16px] font-bold hover:text-brand">{c.name}</Link>
-                  <div className="truncate font-mono text-[11.5px] text-fg-soft">{c.base_url}</div>
+                  {c.agent_id ? (
+                    <Link to="/agents" className="flex items-center gap-1.5 truncate text-[11.5px] text-fg-soft hover:text-brand">
+                      <span className={cx("h-1.5 w-1.5 rounded-full", c.agent_online ? "bg-brand" : "bg-crit")} />{t("agents.via", { name: c.agent_name })}
+                    </Link>
+                  ) : <div className="truncate font-mono text-[11.5px] text-fg-soft">{c.base_url}</div>}
                 </div>
                 {c.running ? <Loader2 size={18} className="animate-spin text-brand" /> : c.last_error ? <AlertTriangle size={18} className="text-crit" /> : null}
               </div>

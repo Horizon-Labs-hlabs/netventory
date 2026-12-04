@@ -50,29 +50,54 @@ type connRow struct {
 	LastInv, LastStatus     *time.Time
 }
 
-func (e *Engine) load(ctx context.Context, id string) (*connRow, connector.Connector, error) {
+// IsAgentKind reports whether a source kind is collected by a netventory-agent
+// (pushed results) instead of being pulled by the server.
+func IsAgentKind(kind string) bool { return strings.HasPrefix(kind, "agent_") }
+
+func (e *Engine) loadRow(ctx context.Context, id string) (*connRow, error) {
 	var c connRow
 	var cfg []byte
 	err := e.db.QueryRow(ctx, `SELECT id::text, name, kind, base_url, config, secret, inventory_interval, status_interval, last_inventory_at, last_status_at
 		FROM connectors WHERE id=$1`, id).Scan(&c.ID, &c.Name, &c.Kind, &c.BaseURL, &cfg, &c.Secret, &c.InvInterval, &c.StInterval, &c.LastInv, &c.LastStatus)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err := json.Unmarshal(cfg, &c.Config); err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// OpenSecret decrypts the credentials of a source (only in memory).
+func (e *Engine) OpenSecret(id string, sealed []byte) (map[string]string, error) {
+	secret := map[string]string{}
+	if sealed == nil {
+		return secret, nil
+	}
+	plain, err := e.box.Open(sealed, "connector:"+id)
+	if err != nil {
+		return nil, fmt.Errorf("cannot decrypt credentials (wrong NV_ENCRYPTION_KEY?): %w", err)
+	}
+	if err := json.Unmarshal(plain, &secret); err != nil {
+		return nil, err
+	}
+	return secret, nil
+}
+
+func (e *Engine) load(ctx context.Context, id string) (*connRow, connector.Connector, error) {
+	c, err := e.loadRow(ctx, id)
+	if err != nil {
 		return nil, nil, err
 	}
-	secret := map[string]string{}
-	if c.Secret != nil {
-		plain, err := e.box.Open(c.Secret, "connector:"+c.ID)
-		if err != nil {
-			return nil, nil, fmt.Errorf("cannot decrypt credentials (wrong NV_ENCRYPTION_KEY?): %w", err)
-		}
-		if err := json.Unmarshal(plain, &secret); err != nil {
-			return nil, nil, err
-		}
+	if IsAgentKind(c.Kind) {
+		return nil, nil, errors.New("this source is collected by an agent")
+	}
+	secret, err := e.OpenSecret(c.ID, c.Secret)
+	if err != nil {
+		return nil, nil, err
 	}
 	conn, err := connector.New(c.Kind, connector.Config{BaseURL: c.BaseURL, VerifyTLS: c.Config.VerifyTLS, CAPEM: c.Config.CAPEM, Options: c.Config.Options, Secret: secret})
-	return &c, conn, err
+	return c, conn, err
 }
 
 func (e *Engine) Test(ctx context.Context, id string) (*connector.TestResult, error) {
@@ -139,7 +164,7 @@ func (e *Engine) tick(ctx context.Context) {
 	rows, err := e.db.Query(ctx, `SELECT id::text,
 		(last_inventory_at IS NULL OR last_inventory_at < now() - make_interval(secs => inventory_interval)),
 		(last_inventory_at IS NOT NULL AND (last_status_at IS NULL OR last_status_at < now() - make_interval(secs => status_interval)))
-		FROM connectors WHERE enabled`)
+		FROM connectors WHERE enabled AND agent_id IS NULL`)
 	if err != nil {
 		slog.Error("scheduler", "err", err)
 		return
@@ -213,12 +238,18 @@ func truncate(s string, n int) string {
 	return s
 }
 
+// ErrRunning is returned when a run of the same source is in progress.
+var ErrRunning = errors.New("already running")
+
+// ValidType reports whether t is a known asset type.
+func ValidType(t string) bool { return slices.Contains(validTypes, t) }
+
 var validTypes = []string{"server", "vm", "client", "switch", "router", "firewall", "access_point", "storage", "printer", "iot", "cloud_resource", "hypervisor", "container", "phone", "cluster", "application", "other"}
 
 // RunInventory fetches all records of a source and reconciles them.
 func (e *Engine) RunInventory(ctx context.Context, id string) (err error) {
 	if !e.acquire(id + ":inventory") {
-		return errors.New("already running")
+		return ErrRunning
 	}
 	defer e.release(id + ":inventory")
 	runID := e.startRun(ctx, id, "inventory")
@@ -236,6 +267,69 @@ func (e *Engine) RunInventory(ctx context.Context, id string) (err error) {
 		slog.Warn("inventory failed", "connector", c.Name, "err", err)
 		return err
 	}
+	if err := e.ingestInventory(ctx, c, recs, stats); err != nil {
+		return err
+	}
+	if ds, ok := conn.(connector.DNSSource); ok {
+		n, derr := e.syncDNS(cctx, id, ds)
+		if derr != nil {
+			slog.Warn("dns sync failed", "connector", c.Name, "err", derr)
+			return derr
+		}
+		stats.DNS = &n
+		go func() { _ = e.RunDNSChecks(ctx, true) }()
+	}
+	if vs, ok := conn.(connector.VulnSource); ok {
+		n, verr := e.syncVulns(cctx, id, vs)
+		switch {
+		case errors.Is(verr, connector.ErrNotConfigured):
+		case verr != nil:
+			stats.VulnError = truncate(verr.Error(), 300)
+			slog.Warn("vulnerability sync failed", "connector", c.Name, "err", verr)
+		default:
+			stats.Vulns = &n
+		}
+	}
+	e.afterInventory(ctx, c, stats)
+	return nil
+}
+
+// IngestInventory stores an inventory that an agent collected and pushed
+// for one of its sources. runErr is the agent-side error, recorded as a
+// failed run without touching the stored records.
+func (e *Engine) IngestInventory(ctx context.Context, id string, recs []connector.Record, runErr error) (err error) {
+	if !e.acquire(id + ":inventory") {
+		return ErrRunning
+	}
+	defer e.release(id + ":inventory")
+	runID := e.startRun(ctx, id, "inventory")
+	stats := &runStats{}
+	defer func() { e.finishRun(ctx, runID, id, "inventory", stats, err) }()
+	if runErr != nil {
+		return runErr
+	}
+	c, err := e.loadRow(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := e.ingestInventory(ctx, c, recs, stats); err != nil {
+		return err
+	}
+	e.afterInventory(ctx, c, stats)
+	return nil
+}
+
+func (e *Engine) afterInventory(ctx context.Context, c *connRow, stats *runStats) {
+	audit.Log(ctx, e.db, audit.System, "connector.inventory", "connector", c.ID, c.Name, stats)
+	if n, err := e.FindDuplicates(ctx); err == nil && n > 0 {
+		stats.Suggested += n
+	}
+	slog.Info("inventory done", "connector", c.Name, "records", stats.Records, "created", stats.Created, "linked", stats.Linked, "suggested", stats.Suggested)
+}
+
+// ingestInventory reconciles the records of one source in one transaction.
+func (e *Engine) ingestInventory(ctx context.Context, c *connRow, recs []connector.Record, stats *runStats) error {
+	id := c.ID
 	stats.Records = len(recs)
 	ignored, err := e.ignoredNetworks(ctx)
 	if err != nil {
@@ -384,35 +478,7 @@ func (e *Engine) RunInventory(ctx context.Context, id string) (err error) {
 			stats.Updated++
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return err
-	}
-	if ds, ok := conn.(connector.DNSSource); ok {
-		n, derr := e.syncDNS(cctx, id, ds)
-		if derr != nil {
-			slog.Warn("dns sync failed", "connector", c.Name, "err", derr)
-			return derr
-		}
-		stats.DNS = &n
-		go func() { _ = e.RunDNSChecks(ctx, true) }()
-	}
-	if vs, ok := conn.(connector.VulnSource); ok {
-		n, verr := e.syncVulns(cctx, id, vs)
-		switch {
-		case errors.Is(verr, connector.ErrNotConfigured):
-		case verr != nil:
-			stats.VulnError = truncate(verr.Error(), 300)
-			slog.Warn("vulnerability sync failed", "connector", c.Name, "err", verr)
-		default:
-			stats.Vulns = &n
-		}
-	}
-	audit.Log(ctx, e.db, audit.System, "connector.inventory", "connector", id, c.Name, stats)
-	if n, err := e.FindDuplicates(ctx); err == nil && n > 0 {
-		stats.Suggested += n
-	}
-	slog.Info("inventory done", "connector", c.Name, "records", stats.Records, "created", stats.Created, "linked", stats.Linked, "suggested", stats.Suggested)
-	return nil
+	return tx.Commit(ctx)
 }
 
 func sortedKeys[V any](m map[string]V) []string {
@@ -629,7 +695,7 @@ func (e *Engine) Recompute(ctx context.Context, assetID string) error {
 // RunStatus refreshes health information of all records of a source.
 func (e *Engine) RunStatus(ctx context.Context, id string) (err error) {
 	if !e.acquire(id + ":status") {
-		return errors.New("already running")
+		return ErrRunning
 	}
 	defer e.release(id + ":status")
 	runID := e.startRun(ctx, id, "status")
@@ -645,6 +711,25 @@ func (e *Engine) RunStatus(ctx context.Context, id string) (err error) {
 	if err != nil {
 		return err
 	}
+	return e.applyStatus(ctx, id, sts, stats)
+}
+
+// IngestStatus stores health information an agent pushed for one of its sources.
+func (e *Engine) IngestStatus(ctx context.Context, id string, sts []connector.Status, runErr error) (err error) {
+	if !e.acquire(id + ":status") {
+		return ErrRunning
+	}
+	defer e.release(id + ":status")
+	runID := e.startRun(ctx, id, "status")
+	stats := map[string]int{}
+	defer func() { e.finishRun(ctx, runID, id, "status", stats, err) }()
+	if runErr != nil {
+		return runErr
+	}
+	return e.applyStatus(ctx, id, sts, stats)
+}
+
+func (e *Engine) applyStatus(ctx context.Context, id string, sts []connector.Status, stats map[string]int) error {
 	tx, err := e.db.Begin(ctx)
 	if err != nil {
 		return err

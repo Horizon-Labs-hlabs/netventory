@@ -37,7 +37,53 @@ const (
 	agentMaxResults   = 32 << 20 // decompressed size of one result upload
 	agentMaxRecords   = 100_000
 	agentJobStaleness = 30 * time.Minute
+	// A vulnerability scan may run for hours once the agent picked it up.
+	agentScanStaleness = 24 * time.Hour
 )
+
+// agentCapabilities are the collectors an agent may announce on register;
+// each one runs the source kind agent_<capability>.
+var agentCapabilities = []string{"netscan", "snmp", "vulnscan"}
+
+// defaultAgentCapabilities is assumed for agents that announce none
+// (netventory-agent before capabilities existed).
+var defaultAgentCapabilities = []string{"netscan", "snmp"}
+
+// parseCapabilities validates the capabilities an agent announced.
+func parseCapabilities(in *[]string) ([]string, error) {
+	if in == nil {
+		return slices.Clone(defaultAgentCapabilities), nil
+	}
+	out := []string{}
+	for _, c := range *in {
+		c = strings.ToLower(strings.TrimSpace(c))
+		if !slices.Contains(agentCapabilities, c) {
+			return nil, errBad("invalid_capability", "unknown capability "+truncate(c, 40)+" (allowed: "+strings.Join(agentCapabilities, ", ")+")")
+		}
+		if !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	if len(out) == 0 {
+		return nil, errBad("invalid_capability", "at least one capability required")
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// agentSupportsKind checks that an agent with these capabilities may run a
+// source of the kind. A vulnerability scanner never runs inventory sources:
+// it is deployed with a different trust model (see docs/agents.md).
+func agentSupportsKind(caps []string, kind string) error {
+	need := strings.TrimPrefix(kind, "agent_")
+	if !slices.Contains(caps, need) {
+		return errBad("agent_capability", "this agent cannot run "+need+" sources (capabilities: "+strings.Join(caps, ", ")+")")
+	}
+	if need != "vulnscan" && slices.Contains(caps, "vulnscan") {
+		return errBad("agent_capability", "a vulnerability scanner agent cannot run "+need+" sources")
+	}
+	return nil
+}
 
 // ---------------------------------------------------------------- admin API
 
@@ -52,6 +98,7 @@ type agentRow struct {
 	Arch         string     `json:"arch" db:"arch"`
 	OS           string     `json:"os" db:"os"`
 	IPs          []string   `json:"ips" db:"ips"`
+	Capabilities []string   `json:"capabilities" db:"capabilities"`
 	RemoteIP     string     `json:"remote_ip" db:"remote_ip"`
 	RegisteredAt *time.Time `json:"registered_at" db:"registered_at"`
 	LastSeenAt   *time.Time `json:"last_seen_at" db:"last_seen_at"`
@@ -60,7 +107,7 @@ type agentRow struct {
 	CreatedAt    time.Time  `json:"created_at" db:"created_at"`
 }
 
-const agentSelect = `SELECT id::text, name, prefix, enabled, poll_interval, hostname, version, arch, os, ips, remote_ip,
+const agentSelect = `SELECT id::text, name, prefix, enabled, poll_interval, hostname, version, arch, os, ips, capabilities, remote_ip,
 	registered_at, last_seen_at,
 	COALESCE(enabled AND last_seen_at > now() - make_interval(secs => poll_interval * 3), false) AS online,
 	(SELECT count(*) FROM connectors c WHERE c.agent_id = a.id)::int AS sources,
@@ -182,6 +229,7 @@ type agentJobRow struct {
 	AgentID     string          `json:"agent_id" db:"agent_id"`
 	ConnectorID string          `json:"connector_id" db:"connector_id"`
 	Type        string          `json:"type" db:"type"`
+	Params      json.RawMessage `json:"params" db:"params"`
 	State       string          `json:"state" db:"state"`
 	Result      json.RawMessage `json:"result" db:"result"`
 	Error       string          `json:"error" db:"error"`
@@ -190,7 +238,7 @@ type agentJobRow struct {
 }
 
 func (s *Server) getAgentJob(w http.ResponseWriter, r *http.Request) error {
-	j, err := one[agentJobRow](r.Context(), s.db, `SELECT id::text, agent_id::text, connector_id::text, type, state, result, error, created_at, finished_at
+	j, err := one[agentJobRow](r.Context(), s.db, `SELECT id::text, agent_id::text, connector_id::text, type, params, state, result, error, created_at, finished_at
 		FROM agent_jobs WHERE id=$1`, r.PathValue("id"))
 	if err != nil {
 		return err
@@ -202,6 +250,10 @@ func (s *Server) getAgentJob(w http.ResponseWriter, r *http.Request) error {
 // enqueueAgentJob creates a job for an agent-backed source unless an
 // identical one is still open. It returns the job id.
 func (s *Server) enqueueAgentJob(ctx context.Context, connectorID, typ string) (string, bool, error) {
+	if typ == "run" {
+		s.expireAgentJobs(ctx)
+		return s.engine.EnqueueAgentRun(ctx, connectorID, nil)
+	}
 	var agentID string
 	if err := s.db.QueryRow(ctx, `SELECT agent_id::text FROM connectors WHERE id=$1 AND agent_id IS NOT NULL`, connectorID).Scan(&agentID); err != nil {
 		return "", false, err
@@ -222,8 +274,11 @@ func (s *Server) enqueueAgentJob(ctx context.Context, connectorID, typ string) (
 
 // expireAgentJobs fails jobs an agent never picked up or never finished.
 func (s *Server) expireAgentJobs(ctx context.Context) {
-	_, _ = s.db.Exec(ctx, `UPDATE agent_jobs SET state='failed', error='agent did not complete the job in time', finished_at=now()
-		WHERE state IN ('pending','running') AND created_at < now() - make_interval(secs => $1)`, agentJobStaleness.Seconds())
+	_, _ = s.db.Exec(ctx, `UPDATE agent_jobs j SET state='failed', error='agent did not complete the job in time', finished_at=now()
+		WHERE j.state IN ('pending','running') AND CASE
+			WHEN j.state='running' AND j.type='run' AND EXISTS(SELECT 1 FROM connectors c WHERE c.id=j.connector_id AND c.kind='agent_vulnscan')
+			THEN coalesce(j.picked_at, j.created_at) < now() - make_interval(secs => $2)
+			ELSE j.created_at < now() - make_interval(secs => $1) END`, agentJobStaleness.Seconds(), agentScanStaleness.Seconds())
 	_, _ = s.db.Exec(ctx, `DELETE FROM agent_jobs WHERE finished_at < now() - interval '7 days'`)
 }
 
@@ -341,6 +396,8 @@ type agentRegisterInput struct {
 	OS       string   `json:"os"`
 	IPs      []string `json:"ips"`
 	Protocol int      `json:"protocol"`
+	// Optional; missing means netscan and snmp (netventory-agent).
+	Capabilities *[]string `json:"capabilities"`
 }
 
 // POST /api/agent/v1/register – idempotent; called on every agent start.
@@ -354,6 +411,10 @@ func (s *Server) agentRegister(w http.ResponseWriter, r *http.Request) error {
 			"message": fmt.Sprintf("server speaks agent protocol %d", AgentProtocol), "protocol": AgentProtocol})
 		return nil
 	}
+	caps, err := parseCapabilities(in.Capabilities)
+	if err != nil {
+		return err
+	}
 	ips := []string{}
 	for _, ip := range in.IPs {
 		if _, err := netip.ParseAddr(strings.TrimSpace(ip)); err == nil && len(ips) < 64 {
@@ -363,24 +424,27 @@ func (s *Server) agentRegister(w http.ResponseWriter, r *http.Request) error {
 	ipsJSON, _ := json.Marshal(ips)
 	a := agentFrom(r)
 	ctx := r.Context()
-	if _, err := s.db.Exec(ctx, `UPDATE agents SET hostname=$2, version=$3, arch=$4, os=$5, ips=$6, registered_at=now(), last_seen_at=now(), remote_ip=$7 WHERE id=$1`,
-		a.ID, truncate(in.Hostname, 255), truncate(in.Version, 64), truncate(in.Arch, 32), truncate(in.OS, 32), ipsJSON, clientIPFrom(r)); err != nil {
+	if _, err := s.db.Exec(ctx, `UPDATE agents SET hostname=$2, version=$3, arch=$4, os=$5, ips=$6, registered_at=now(), last_seen_at=now(), remote_ip=$7,
+		capabilities=$8 WHERE id=$1`,
+		a.ID, truncate(in.Hostname, 255), truncate(in.Version, 64), truncate(in.Arch, 32), truncate(in.OS, 32), ipsJSON, clientIPFrom(r), caps); err != nil {
 		return err
 	}
 	audit.Log(ctx, s.db, agentActor(r), "agent.registered", "agent", a.ID, a.Name,
-		map[string]any{"hostname": in.Hostname, "version": in.Version, "arch": in.Arch})
+		map[string]any{"hostname": in.Hostname, "version": in.Version, "arch": in.Arch, "capabilities": caps})
 	cfg, err := s.buildAgentConfig(ctx, a.ID)
 	if err != nil {
 		return err
 	}
-	writeJSON(w, 200, map[string]any{"agent_id": a.ID, "name": a.Name, "poll_interval": a.PollInterval, "config_version": cfg.Version, "protocol": AgentProtocol})
+	writeJSON(w, 200, map[string]any{"agent_id": a.ID, "name": a.Name, "poll_interval": a.PollInterval, "config_version": cfg.Version, "protocol": AgentProtocol,
+		"capabilities": caps})
 	return nil
 }
 
 type agentJob struct {
-	ID          string `json:"id" db:"id"`
-	ConnectorID string `json:"connector_id" db:"connector_id"`
-	Type        string `json:"type" db:"type"`
+	ID          string          `json:"id" db:"id"`
+	ConnectorID string          `json:"connector_id" db:"connector_id"`
+	Type        string          `json:"type" db:"type"`
+	Params      json.RawMessage `json:"params,omitempty" db:"params"`
 }
 
 // GET /api/agent/v1/poll – heartbeat; hands out pending jobs.
@@ -388,8 +452,11 @@ func (s *Server) agentPoll(w http.ResponseWriter, r *http.Request) error {
 	a := agentFrom(r)
 	ctx := r.Context()
 	s.expireAgentJobs(ctx)
-	jobs, err := list[agentJob](ctx, s.db, `UPDATE agent_jobs SET state='running', picked_at=now()
-		WHERE agent_id=$1 AND state='pending' RETURNING id::text, connector_id::text, type`, a.ID)
+	// Only jobs of sources the agent can run (see buildAgentConfig).
+	jobs, err := list[agentJob](ctx, s.db, `UPDATE agent_jobs j SET state='running', picked_at=now()
+		WHERE j.agent_id=$1 AND j.state='pending' AND EXISTS(SELECT 1 FROM connectors c JOIN agents a ON a.id=c.agent_id
+			WHERE c.id=j.connector_id AND substr(c.kind, 7) = ANY(a.capabilities))
+		RETURNING j.id::text, j.connector_id::text, j.type, j.params`, a.ID)
 	if err != nil {
 		return err
 	}
@@ -411,6 +478,8 @@ type agentSource struct {
 	Options           map[string]string `json:"options"`
 	Secret            map[string]string `json:"secret"`
 	Targets           []string          `json:"targets,omitempty"`
+	// agent_vulnscan only: the assets of the scope, resolved server-side.
+	ScanTargets *[]engine.ScanTarget `json:"scan_targets,omitempty"`
 }
 
 type agentConfig struct {
@@ -420,10 +489,13 @@ type agentConfig struct {
 
 // buildAgentConfig assembles everything an agent needs to run its sources.
 // The version is a hash over the whole document, so any change (including
-// credentials or a resized IPAM prefix) makes the agent reload.
+// credentials, a resized IPAM prefix or a new asset in a scan scope) makes
+// the agent reload. Only sources whose kind the agent announced as
+// capability are included.
 func (s *Server) buildAgentConfig(ctx context.Context, agentID string) (*agentConfig, error) {
-	rows, err := s.db.Query(ctx, `SELECT id::text, name, kind, enabled, inventory_interval, status_interval, config, secret
-		FROM connectors WHERE agent_id=$1 ORDER BY id`, agentID)
+	rows, err := s.db.Query(ctx, `SELECT c.id::text, c.name, c.kind, c.enabled, c.inventory_interval, c.status_interval, c.config, c.secret
+		FROM connectors c JOIN agents a ON a.id=c.agent_id
+		WHERE c.agent_id=$1 AND substr(c.kind, 7) = ANY(a.capabilities) ORDER BY c.id`, agentID)
 	if err != nil {
 		return nil, err
 	}
@@ -463,12 +535,26 @@ func (s *Server) buildAgentConfig(ctx context.Context, agentID string) (*agentCo
 		}
 		src.Secret = sec
 		delete(src.Options, "vrf_id") // server-side only
-		if src.Kind == "agent_netscan" {
+		switch src.Kind {
+		case "agent_netscan":
 			if src.Targets, err = s.resolveScanTargets(ctx, src.Options); err != nil {
 				return nil, err
 			}
 			delete(src.Options, "targets")
 			delete(src.Options, "prefix_ids")
+		case engine.KindVulnscan:
+			sc, err := engine.ResolveVulnScope(ctx, s.db, src.Options)
+			if err != nil {
+				return nil, err
+			}
+			ts, err := engine.ScopeTargets(ctx, s.db, sc, nil)
+			if err != nil {
+				return nil, err
+			}
+			src.ScanTargets = &ts
+			src.Options = vulnscanAgentOptions(src.Options)
+			src.Secret = map[string]string{}
+			src.StatusInterval = 0 // no status runs
 		}
 		out.Sources = append(out.Sources, src)
 	}
@@ -480,54 +566,47 @@ func (s *Server) buildAgentConfig(ctx context.Context, agentID string) (*agentCo
 
 // resolveScanTargets merges literal targets and IPAM prefixes into CIDRs.
 func (s *Server) resolveScanTargets(ctx context.Context, opts map[string]string) ([]string, error) {
-	seen := map[string]bool{}
-	out := []string{}
-	add := func(p netip.Prefix) {
-		k := p.Masked().String()
-		if !seen[k] {
-			seen[k] = true
-			out = append(out, k)
-		}
+	ps, err := engine.ResolveScanTargets(ctx, s.db, opts)
+	if err != nil {
+		return nil, err
 	}
-	for _, t := range splitList(opts["targets"]) {
-		if p, err := parseTarget(t); err == nil {
-			add(p)
-		}
-	}
-	if ids := splitList(opts["prefix_ids"]); len(ids) > 0 {
-		rows, err := s.db.Query(ctx, `SELECT cidr::text FROM prefixes WHERE id::text = ANY($1) ORDER BY cidr`, ids)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var c string
-			if err := rows.Scan(&c); err != nil {
-				return nil, err
-			}
-			if p, err := parseTarget(c); err == nil {
-				add(p)
-			}
-		}
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		out[i] = p.String()
 	}
 	return out, nil
+}
+
+// vulnscanAgentOptions returns the options the scanner needs, with defaults
+// filled in; the scope and its filters stay server-side.
+func vulnscanAgentOptions(o map[string]string) map[string]string {
+	out := map[string]string{"severity": "medium", "templates": "", "rate": "50"}
+	if v := o["severity"]; v != "" {
+		out["severity"] = v
+	}
+	if v := o["rate"]; v != "" {
+		out["rate"] = v
+	}
+	out["templates"] = strings.Join(engine.SplitList(strings.ToLower(o["templates"])), ",")
+	return out
 }
 
 // checkAgentSource runs the checks of an agent source that need the database:
 // the agent must exist, and IPAM subnets picked for a scan must exist and be
 // within the per-target size limit (resolveScanTargets would skip them).
 func (s *Server) checkAgentSource(ctx context.Context, in *connectorInput) error {
-	var exists bool
-	if err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM agents WHERE id=$1)`, in.AgentID).Scan(&exists); err != nil {
-		return err
-	}
-	if !exists {
+	var caps []string
+	err := s.db.QueryRow(ctx, `SELECT capabilities FROM agents WHERE id=$1`, in.AgentID).Scan(&caps)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return errBad("agent_not_found", "agent not found")
 	}
-	if in.Kind != "agent_netscan" {
+	if err != nil {
+		return err
+	}
+	if err := agentSupportsKind(caps, in.Kind); err != nil {
+		return err
+	}
+	if in.Kind != "agent_netscan" && in.Kind != engine.KindVulnscan {
 		return nil
 	}
 	ids := splitList(in.Options["prefix_ids"])
@@ -563,7 +642,7 @@ func (s *Server) checkAgentSource(ctx context.Context, in *connectorInput) error
 
 // scansUsingPrefix returns the names of agent network scans that scan the IPAM prefix.
 func (s *Server) scansUsingPrefix(ctx context.Context, prefixID string) ([]string, error) {
-	rows, err := s.db.Query(ctx, `SELECT name FROM connectors WHERE kind='agent_netscan'
+	rows, err := s.db.Query(ctx, `SELECT name FROM connectors WHERE kind IN ('agent_netscan','agent_vulnscan')
 		AND lower($1) = ANY(regexp_split_to_array(lower(COALESCE(config->'options'->>'prefix_ids','')), '[\s,;]+'))
 		ORDER BY name`, prefixID)
 	if err != nil {
@@ -601,6 +680,9 @@ type agentResultInput struct {
 	Records    []connector.Record `json:"records"`
 	Statuses   []connector.Status `json:"statuses"`
 	Error      string             `json:"error"`
+	// type "vulns": the assets fully scanned in this run and the findings.
+	Scanned []string         `json:"scanned"`
+	Vulns   []connector.Vuln `json:"vulns"`
 }
 
 // POST /api/agent/v1/results/{id} – inventory or status of one source.
@@ -609,9 +691,11 @@ func (s *Server) agentResults(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	id := r.PathValue("id")
 	var enabled bool
-	err := s.db.QueryRow(ctx, `SELECT enabled FROM connectors WHERE id=$1 AND agent_id=$2`, id, a.ID).Scan(&enabled)
+	var kind string
+	err := s.db.QueryRow(ctx, `SELECT c.enabled, c.kind FROM connectors c JOIN agents a ON a.id=c.agent_id
+		WHERE c.id=$1 AND c.agent_id=$2 AND substr(c.kind, 7) = ANY(a.capabilities)`, id, a.ID).Scan(&enabled, &kind)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return errNotFound() // also for sources of other agents: no oracle
+		return errNotFound() // also for sources of other agents or kinds it cannot run: no oracle
 	}
 	if err != nil {
 		return err
@@ -623,17 +707,21 @@ func (s *Server) agentResults(w http.ResponseWriter, r *http.Request) error {
 	if err := decodeAgent(r, agentMaxResults, &in); err != nil {
 		return err
 	}
-	if len(in.Records) > agentMaxRecords || len(in.Statuses) > agentMaxRecords {
+	if len(in.Records) > agentMaxRecords || len(in.Statuses) > agentMaxRecords || len(in.Vulns) > agentMaxRecords || len(in.Scanned) > agentMaxRecords {
 		return &apiError{http.StatusRequestEntityTooLarge, "too_many_records", "too many records in one upload"}
 	}
 	var runErr error
 	if in.Error != "" {
 		runErr = errors.New("agent: " + truncate(in.Error, 900))
 	}
-	switch in.Type {
-	case "inventory":
+	switch {
+	case kind == engine.KindVulnscan && in.Type == "vulns":
+		err = s.engine.IngestVulns(ctx, id, in.Scanned, in.Vulns, runErr)
+	case kind == engine.KindVulnscan:
+		return errBad("invalid_type", "type must be vulns for this source")
+	case in.Type == "inventory":
 		err = s.engine.IngestInventory(ctx, id, in.Records, runErr)
-	case "status":
+	case in.Type == "status":
 		err = s.engine.IngestStatus(ctx, id, in.Statuses, runErr)
 	default:
 		return errBad("invalid_type", "type must be inventory or status")
@@ -646,6 +734,10 @@ func (s *Server) agentResults(w http.ResponseWriter, r *http.Request) error {
 		// recorded as a failed run; nothing else to report
 	default:
 		return err
+	}
+	if in.Type == "vulns" {
+		writeJSON(w, 200, map[string]any{"ok": true, "scanned": len(in.Scanned), "vulns": len(in.Vulns)})
+		return nil
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "records": len(in.Records), "statuses": len(in.Statuses)})
 	return nil
@@ -694,37 +786,11 @@ var (
 var snmpProfiles = []string{"auto", "switch", "firewall", "synology", "qnap", "custom"}
 
 // splitList splits comma, whitespace or newline separated option values.
-func splitList(s string) []string {
-	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\n' || r == '\r' || r == '\t' })
-}
+func splitList(s string) []string { return engine.SplitList(s) }
 
 // parseTarget accepts a CIDR or a single address; scans are limited to /16
 // (IPv4) and /112 (IPv6) per target so a typo cannot start a huge sweep.
-func parseTarget(t string) (netip.Prefix, error) {
-	t = strings.TrimSpace(t)
-	var p netip.Prefix
-	if strings.Contains(t, "/") {
-		var err error
-		if p, err = netip.ParsePrefix(t); err != nil {
-			return p, err
-		}
-	} else {
-		a, err := netip.ParseAddr(t)
-		if err != nil {
-			return p, err
-		}
-		p = netip.PrefixFrom(a, a.BitLen())
-	}
-	p = p.Masked()
-	minBits := 16
-	if p.Addr().Is6() {
-		minBits = 112
-	}
-	if p.Bits() < minBits {
-		return p, fmt.Errorf("%s is too large (at most /%d per target)", t, minBits)
-	}
-	return p, nil
-}
+func parseTarget(t string) (netip.Prefix, error) { return engine.ParseScanTarget(t) }
 
 func intOption(opts map[string]string, key string, lo, hi int) error {
 	v, ok := opts[key]
@@ -777,23 +843,16 @@ func validateAgentSource(in *connectorInput) error {
 	}
 	switch in.Kind {
 	case "agent_netscan":
-		if len(splitList(o["targets"])) == 0 && len(splitList(o["prefix_ids"])) == 0 {
-			return errBad("invalid_option", "targets or prefixes required")
+		if err := validateScanScope(o); err != nil {
+			return err
 		}
-		for _, key := range []string{"targets", "exclude"} {
-			items := splitList(o[key])
-			if len(items) > 256 {
-				return errBad("invalid_option", key+": at most 256 entries")
-			}
-			for _, t := range items {
-				if _, err := parseTarget(t); err != nil {
-					return errBad("invalid_option", key+": "+err.Error())
-				}
-			}
+		excl := splitList(o["exclude"])
+		if len(excl) > 256 {
+			return errBad("invalid_option", "exclude: at most 256 entries")
 		}
-		for _, id := range splitList(o["prefix_ids"]) {
-			if !uuidRe.MatchString(id) {
-				return errBad("invalid_option", "prefix_ids: invalid id")
+		for _, t := range excl {
+			if _, err := parseTarget(t); err != nil {
+				return errBad("invalid_option", "exclude: "+err.Error())
 			}
 		}
 		if err := validatePorts(o["ports"]); err != nil {
@@ -804,6 +863,53 @@ func validateAgentSource(in *connectorInput) error {
 		}
 		if err := intOption(o, "concurrency", 1, 1024); err != nil {
 			return err
+		}
+	case engine.KindVulnscan:
+		if err := validateScanScope(o); err != nil {
+			return err
+		}
+		types := splitList(o["asset_types"])
+		if len(types) > 20 {
+			return errBad("invalid_option", "asset_types: at most 20 entries")
+		}
+		for _, t := range types {
+			if !engine.ValidType(t) {
+				return errBad("invalid_option", "asset_types: unknown asset type "+t)
+			}
+		}
+		tags := engine.SplitTags(o["tags"])
+		if len(tags) > 50 {
+			return errBad("invalid_option", "tags: at most 50 entries")
+		}
+		for _, t := range tags {
+			if len(t) > 100 {
+				return errBad("invalid_option", "tags: tag too long")
+			}
+		}
+		if v := o["severity"]; v != "" && !slices.Contains(vulnSeverities, v) {
+			return errBad("invalid_option", "severity must be one of "+strings.Join(vulnSeverities, ", "))
+		}
+		tpls := splitList(o["templates"])
+		if len(tpls) > 50 {
+			return errBad("invalid_option", "templates: at most 50 entries")
+		}
+		for _, t := range tpls {
+			if len(t) > 100 || !templateRe.MatchString(t) {
+				return errBad("invalid_option", "templates: invalid tag or template id "+truncate(t, 100))
+			}
+		}
+		if err := intOption(o, "rate", 1, 500); err != nil {
+			return err
+		}
+		if v := o["scan_new_assets"]; v != "" && v != "true" && v != "false" {
+			return errBad("invalid_option", "scan_new_assets must be true or false")
+		}
+		// A full scan is heavy: at most once a day; there are no status runs.
+		if in.InventoryInterval == 0 {
+			in.InventoryInterval = 7 * 86400
+		}
+		if in.InventoryInterval < 86400 {
+			return errBad("invalid_interval", "a vulnerability scan runs at most once a day (inventory interval >= 86400 s)")
 		}
 	case "agent_snmp":
 		hosts := splitList(o["hosts"])
@@ -864,6 +970,39 @@ func validateAgentSource(in *connectorInput) error {
 					return errBad("invalid_secret", "unknown SNMPv3 privacy protocol")
 				}
 			}
+		}
+	}
+	return nil
+}
+
+var (
+	vulnSeverities = []string{"info", "low", "medium", "high", "critical"}
+	// templateRe matches a scanner template tag or template id.
+	templateRe = regexp.MustCompile(`^[a-z0-9_-]+$`)
+)
+
+// validateScanScope checks the scope of a network scan: literal targets
+// (at most /16 resp. /112 each) and/or IPAM subnets.
+func validateScanScope(o map[string]string) error {
+	if len(splitList(o["targets"])) == 0 && len(splitList(o["prefix_ids"])) == 0 {
+		return errBad("invalid_option", "targets or prefixes required")
+	}
+	items := splitList(o["targets"])
+	if len(items) > 256 {
+		return errBad("invalid_option", "targets: at most 256 entries")
+	}
+	for _, t := range items {
+		if _, err := parseTarget(t); err != nil {
+			return errBad("invalid_option", "targets: "+err.Error())
+		}
+	}
+	ids := splitList(o["prefix_ids"])
+	if len(ids) > 256 {
+		return errBad("invalid_option", "prefix_ids: at most 256 entries")
+	}
+	for _, id := range ids {
+		if !uuidRe.MatchString(id) {
+			return errBad("invalid_option", "prefix_ids: invalid id")
 		}
 	}
 	return nil

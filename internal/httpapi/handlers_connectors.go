@@ -24,6 +24,8 @@ var connectorSchema = map[string]struct{ secrets, options []string }{
 	"agent_netscan": {[]string{}, []string{"vrf_id", "targets", "prefix_ids", "exclude", "ports", "rate", "concurrency"}},
 	"agent_snmp": {[]string{"community", "v3_user", "v3_auth_proto", "v3_auth_pass", "v3_priv_proto", "v3_priv_pass"},
 		[]string{"vrf_id", "hosts", "port", "version", "profile", "custom_oids", "type", "vendor", "timeout", "retries"}},
+	// Network vulnerability scan (netventory-vulnscan); no credentials.
+	"agent_vulnscan": {[]string{}, []string{"targets", "prefix_ids", "asset_types", "tags", "severity", "templates", "rate", "scan_new_assets"}},
 }
 
 type connectorRow struct {

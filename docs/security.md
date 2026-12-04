@@ -36,6 +36,14 @@
 - Credentials of agent sources (SNMP community, v3 user) are stored encrypted like every connector secret and delivered to the agent only over the agent's HTTPS connection; the agent keeps them in memory only.
 - Trust model: results of an agent go through the normal reconcile pipeline, so a record with a matching serial number or MAC is merged into an existing asset. Treat an agent like any other data source with write access to the inventory – run it on a trusted host and rotate its token if the host is compromised.
 - The agent container itself: distroless, non-root, read-only root file system, `cap_drop: [ALL]` (+ `NET_RAW` only for ICMP), outbound connections only. See the [agent's SECURITY.md](https://github.com/Horizon-Labs-hlabs/netventory-agent/blob/main/SECURITY.md).
+- Agents announce capabilities (`netscan`, `snmp`, `vulnscan`); unknown ones are refused. Configuration, jobs and result uploads are limited to source kinds the agent announced, and a vulnerability scanner can never be assigned inventory sources (nor a netventory-agent a vulnerability scan).
+
+## Vulnerability scanner (netventory-vulnscan)
+- The scan boundary is `NV_SCAN_ALLOW` on the scanner host: a mandatory CIDR list the scanner enforces itself (also after DNS and on redirects). Netventory cannot change or widen it; its own scope only narrows the scan further.
+- Netventory only hands out known assets of the source's scope (`scan_targets`), template tags/IDs (validated `[a-z0-9_-]`, max. 50), a minimum severity and a rate (1–500/s). It cannot send templates, code or commands; the scanner only runs the signed templates baked into its image, without code/JavaScript/headless templates and without out-of-band callbacks.
+- Scanner sources hold no credentials. The scanner container needs no host network and no capabilities (`--cap-drop ALL`, read-only, `no-new-privileges`, seccomp profile, `noexec` tmpfs, PID and memory limits).
+- Scanner results can only replace findings of assets that exist and lie in the source's scope; they never create, link, move or describe assets (no reconcile, no field values, no duplicate detection).
+- The server side adds no dependencies.
 
 ## Supply chain
 See [SECURITY.md](../SECURITY.md) and `web/pnpm-workspace.yaml`.

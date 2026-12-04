@@ -208,6 +208,9 @@ type runStats struct {
 	Vulns     *int   `json:"vulnerabilities,omitempty"`
 	DNS       *int   `json:"dns_records,omitempty"`
 	VulnError string `json:"vulnerability_error,omitempty"`
+	// Addresses that assets gained in this run (new assets included):
+	// they may trigger a vulnerability scan.
+	fresh map[string][]string
 }
 
 func (e *Engine) startRun(ctx context.Context, id, kind string) int64 {
@@ -329,6 +332,7 @@ func (e *Engine) afterInventory(ctx context.Context, c *connRow, stats *runStats
 		stats.Suggested += n
 	}
 	slog.Info("inventory done", "connector", c.Name, "records", stats.Records, "created", stats.Created, "linked", stats.Linked, "suggested", stats.Suggested)
+	e.triggerVulnScans(ctx, stats.fresh)
 }
 
 // ingestInventory reconciles the records of one source in one transaction.
@@ -434,11 +438,26 @@ func (e *Engine) ingestInventory(ctx context.Context, c *connRow, recs []connect
 	}
 
 	// Interfaces and IPs owned by each record are replaced wholesale.
+	assetIDs := make([]string, 0, len(byExt))
+	for _, st := range byExt {
+		if !slices.Contains(assetIDs, *st.assetID) {
+			assetIDs = append(assetIDs, *st.assetID)
+		}
+	}
+	before, err := assetAddresses(ctx, tx, assetIDs)
+	if err != nil {
+		return err
+	}
 	for _, st := range byExt {
 		if err := syncNetwork(ctx, tx, st.id, *st.assetID, st.rec, vrfID); err != nil {
 			return err
 		}
 	}
+	after, err := assetAddresses(ctx, tx, assetIDs)
+	if err != nil {
+		return err
+	}
+	stats.fresh = freshAddresses(before, after)
 	// Relations reported by this source.
 	keep := []string{}
 	for _, st := range byExt {
@@ -483,6 +502,40 @@ func (e *Engine) ingestInventory(ctx context.Context, c *connRow, recs []connect
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+// assetAddresses returns the addresses of the assets, by asset.
+func assetAddresses(ctx context.Context, tx pgx.Tx, assetIDs []string) (map[string][]string, error) {
+	out := map[string][]string{}
+	if len(assetIDs) == 0 {
+		return out, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT asset_id::text, host(address) FROM ip_addresses WHERE asset_id = ANY($1::uuid[])`, assetIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a, ip string
+		if err := rows.Scan(&a, &ip); err != nil {
+			return nil, err
+		}
+		out[a] = append(out[a], ip)
+	}
+	return out, rows.Err()
+}
+
+// freshAddresses returns, per asset, the addresses in after that were not in before.
+func freshAddresses(before, after map[string][]string) map[string][]string {
+	out := map[string][]string{}
+	for a, ips := range after {
+		for _, ip := range ips {
+			if !slices.Contains(before[a], ip) && !slices.Contains(out[a], ip) {
+				out[a] = append(out[a], ip)
+			}
+		}
+	}
+	return out
 }
 
 func sortedKeys[V any](m map[string]V) []string {
@@ -646,7 +699,9 @@ func recompute(ctx context.Context, tx pgx.Tx, assetID string, prio map[string][
 	}
 	cur["name"], cur["type"], cur["hostname"], cur["fqdn"], cur["vendor"], cur["model"], cur["serial"], cur["os"], cur["os_version"] = name, typ, host, fqdn, vendor, model, serial, os, osv
 	cur["environment"], cur["url"] = env, appURL
-	rows, err := tx.Query(ctx, `SELECT c.kind, s.data FROM source_records s JOIN connectors c ON c.id=s.connector_id WHERE s.asset_id=$1 AND NOT s.gone`, assetID)
+	// Scanner records (agent_vulnscan) only carry findings, never asset fields.
+	rows, err := tx.Query(ctx, `SELECT c.kind, s.data FROM source_records s JOIN connectors c ON c.id=s.connector_id
+		WHERE s.asset_id=$1 AND NOT s.gone AND c.kind <> 'agent_vulnscan'`, assetID)
 	if err != nil {
 		return false, err
 	}
@@ -676,7 +731,8 @@ func recompute(ctx context.Context, tx pgx.Tx, assetID string, prio map[string][
 	}
 	_, err = tx.Exec(ctx, `UPDATE assets SET name=$2, type=$3, hostname=$4, fqdn=$5, vendor=$6, model=$7, serial=$8, os=$9, os_version=$10,
 		environment=$12, url=$13,
-		last_seen_at=(SELECT max(last_seen_at) FROM source_records WHERE asset_id=$1 AND NOT gone),
+		last_seen_at=(SELECT max(s.last_seen_at) FROM source_records s JOIN connectors c ON c.id=s.connector_id
+			WHERE s.asset_id=$1 AND NOT s.gone AND c.kind <> 'agent_vulnscan'),
 		updated_at=CASE WHEN $11 THEN now() ELSE updated_at END WHERE id=$1`,
 		assetID, truncate(out["name"], 200), out["type"], out["hostname"], out["fqdn"], out["vendor"], out["model"], out["serial"], out["os"], out["os_version"], changed,
 		truncate(out["environment"], 100), truncate(out["url"], 500))

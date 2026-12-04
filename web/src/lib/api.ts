@@ -73,11 +73,13 @@ export type Severity = "critical" | "high" | "medium" | "low" | "unknown";
 export interface VulnGroup {
   cve: string; severity: Severity; cvss: number | null; title: string; assets: number; packages: string[] | null;
   fixable: boolean; first_seen: string; accepted: boolean;
+  /** Source kinds reporting the CVE; confirmed: Wazuh and the network scanner agree on one asset. */
+  sources: string[] | null; confirmed: boolean;
 }
 export interface VulnSummary { critical: number; high: number; medium: number; low: number; unknown: number; assets: number; fixable: number; accepted: number }
 export interface VulnFinding {
   asset_id: string; asset_name: string; asset_type: string; cve: string; severity: Severity; cvss: number | null; title: string;
-  package: string; version: string; fixed_version: string; target: string; source: string; connector_name: string;
+  package: string; version: string; fixed_version: string; target: string; template_id: string; source: string; connector_name: string;
   first_seen_at: string; last_seen_at: string; accepted: boolean;
 }
 
@@ -120,13 +122,20 @@ export interface Connector {
 }
 export interface Agent {
   id: string; name: string; token_prefix: string; enabled: boolean; poll_interval: number; hostname: string; version: string; arch: string; os: string;
-  ips: string[]; remote_ip: string; registered_at: string | null; last_seen_at: string | null; online: boolean; sources: number; created_at: string;
+  ips: string[]; capabilities: string[]; remote_ip: string; registered_at: string | null; last_seen_at: string | null; online: boolean; sources: number; created_at: string;
 }
 export interface AgentJob {
   id: string; agent_id: string; connector_id: string; type: "run" | "test"; state: "pending" | "running" | "done" | "failed";
   result: { version: string; message: string; warnings: string[] | null } | null; error: string; created_at: string; finished_at: string | null;
 }
 export const isAgentKind = (kind: string) => kind.startsWith("agent_");
+export const VULNSCAN = "agent_vulnscan";
+/** Mirrors the server: an agent runs agent_<capability> sources; a scanner never runs inventory sources. */
+export const agentCanRun = (a: Agent, kind: string) => {
+  const need = kind.replace(/^agent_/, "");
+  const caps = a.capabilities ?? [];
+  return caps.includes(need) && (need === "vulnscan" || !caps.includes("vulnscan"));
+};
 export interface AuditEntry {
   id: number; at: string; username: string; ip: string; action: string; entity_type: string; entity_id: string; summary: string; diff: unknown;
 }

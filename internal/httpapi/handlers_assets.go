@@ -157,7 +157,7 @@ func (s *Server) listAssets(w http.ResponseWriter, r *http.Request) error {
 	case "eol":
 		add(`a.eol_date IS NOT NULL AND a.eol_date < current_date + ?::int AND a.status<>'decommissioned'`, st.WarrantyWarnDays)
 	case "stale":
-		add(`a.status='active' AND EXISTS(SELECT 1 FROM source_records sr WHERE sr.asset_id=a.id) AND (a.last_seen_at IS NULL OR a.last_seen_at < now() - make_interval(days => ?))`, st.StaleDays)
+		add(`a.status='active' AND EXISTS(SELECT 1 FROM source_records sr JOIN connectors c ON c.id=sr.connector_id WHERE sr.asset_id=a.id AND c.kind <> 'agent_vulnscan') AND (a.last_seen_at IS NULL OR a.last_seen_at < now() - make_interval(days => ?))`, st.StaleDays)
 	case "ip_conflict":
 		where = append(where, `EXISTS(SELECT 1 FROM ip_addresses i JOIN ip_addresses o ON host(o.address)=host(i.address) AND o.vrf_id IS NOT DISTINCT FROM i.vrf_id AND o.asset_id<>i.asset_id WHERE i.asset_id=a.id)`)
 	}
@@ -482,7 +482,7 @@ func (s *Server) updateAsset(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var hasRecords bool
-	_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM source_records WHERE asset_id=$1)`, id).Scan(&hasRecords)
+	_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM source_records s JOIN connectors c ON c.id=s.connector_id WHERE s.asset_id=$1 AND c.kind <> 'agent_vulnscan')`, id).Scan(&hasRecords)
 	sets, args := []string{}, []any{id}
 	lock := []string{}
 	for _, c := range assetCols {
@@ -1022,6 +1022,9 @@ func (s *Server) splitRecord(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		if strings.Contains(err.Error(), "only one") {
 			return errBad("single_record", err.Error())
+		}
+		if errors.Is(err, engine.ErrScannerRecord) {
+			return errBad("scanner_record", err.Error())
 		}
 		return err
 	}

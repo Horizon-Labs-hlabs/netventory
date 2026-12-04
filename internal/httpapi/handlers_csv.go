@@ -331,7 +331,7 @@ func (s *Server) importPrefixes(w http.ResponseWriter, r *http.Request) error {
 				continue
 			}
 			var id string
-			if err := tx.QueryRow(ctx, `INSERT INTO vlans(vid, name, site_id) VALUES ($1, 'VLAN ' || $1, $2) ON CONFLICT (site_id, vid) DO UPDATE SET vid=EXCLUDED.vid RETURNING id::text`, vid, site).Scan(&id); err != nil {
+			if err := tx.QueryRow(ctx, `INSERT INTO vlans(vid, name, site_id) VALUES ($1::int, 'VLAN ' || $1::int::text, $2::uuid) ON CONFLICT (site_id, vid) DO UPDATE SET vid=EXCLUDED.vid RETURNING id::text`, vid, site).Scan(&id); err != nil {
 				return err
 			}
 			vlan = id

@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.6.1] – 2026-12-04
+
+### Fixed
+- Merging assets (manually or from a suggestion) failed with "internal error".
+- Validation errors in long forms (e.g. a new SNMP agent source) were shown off-screen, so Save seemed to do nothing.
+
 ### Changed
 - Documentation: agents in the README (overview, FAQ on network scans, security) and in `docs/security.md`, including
   the trust model of agent results. Helm chart 0.1.1 with `snmp` and `network-scanner` keywords.
@@ -106,7 +112,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - First release: IPAM, asset inventory, relations and impact analysis, duplicate detection, dashboard, map, heatmap,
   local and OIDC login, connectors for Proxmox VE, VMware vCenter, Checkmk and Wazuh, Docker Compose and Helm deployment.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.5.0...v0.5.1

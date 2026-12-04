@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+- CSV asset import with a `vlan` column failed with "internal error" (untyped SQL parameter).
+
+### Added
+- CI check that prepares every SQL statement in the Go code against a freshly migrated PostgreSQL database.
+
 ## [0.6.2] – 2026-12-04
 
 ### Fixed

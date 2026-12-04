@@ -37,7 +37,7 @@ func (e *Engine) Merge(ctx context.Context, a audit.Actor, targetID, sourceID st
 		`UPDATE interfaces SET asset_id=$1 WHERE asset_id=$2`,
 		`UPDATE ip_addresses SET asset_id=$1 WHERE asset_id=$2`,
 		`INSERT INTO asset_hidden_ips(asset_id, network, created_by, created_at)
-			SELECT $1, network, created_by, created_at FROM asset_hidden_ips WHERE asset_id=$2 ON CONFLICT DO NOTHING`,
+			SELECT $1::uuid, network, created_by, created_at FROM asset_hidden_ips WHERE asset_id=$2 ON CONFLICT DO NOTHING`,
 		`INSERT INTO relations(source_asset_id, target_asset_id, type, description, origin)
 			SELECT $1, target_asset_id, type, description, origin FROM relations WHERE source_asset_id=$2 AND target_asset_id<>$1
 			ON CONFLICT DO NOTHING`,
@@ -59,12 +59,16 @@ func (e *Engine) Merge(ctx context.Context, a audit.Actor, targetID, sourceID st
 			criticality = (ARRAY['low','medium','high','critical'])[GREATEST(array_position(ARRAY['low','medium','high','critical'], t.criticality), array_position(ARRAY['low','medium','high','critical'], s.criticality))],
 			updated_at = now()
 			FROM assets s WHERE t.id=$1 AND s.id=$2`,
-		`DELETE FROM assets WHERE id=$2`,
 	}
+	// Every statement must reference both parameters with a known type:
+	// Postgres refuses to prepare a statement with an untyped parameter.
 	for _, q := range stmts {
 		if _, err := tx.Exec(ctx, q, targetID, sourceID); err != nil {
 			return err
 		}
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM assets WHERE id=$1`, sourceID); err != nil {
+		return err
 	}
 	if _, err := recompute(ctx, tx, targetID, loadPriorities(ctx, tx)); err != nil {
 		return err

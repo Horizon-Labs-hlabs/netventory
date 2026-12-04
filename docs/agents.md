@@ -30,7 +30,8 @@ container (linux/amd64 and linux/arm64, e.g. a Raspberry Pi 4/5) that collects d
 
    ```sh
    docker run -d --name netventory-agent --restart unless-stopped \
-     --network host --read-only --cap-drop ALL --cap-add NET_RAW \
+     --network host --read-only --tmpfs /tmp:size=1m \
+     --cap-drop ALL --cap-add NET_RAW \
      --security-opt no-new-privileges:true \
      -e NV_URL=https://netventory.example.com \
      -e NV_TOKEN=nva_… \
@@ -38,7 +39,7 @@ container (linux/amd64 and linux/arm64, e.g. a Raspberry Pi 4/5) that collects d
    ```
 
    `--network host` lets the agent see MAC addresses of hosts in its own layer-2 segment; `NET_RAW` allows ICMP ping
-   (without it the agent falls back to TCP probes). Optional: `NV_CA_FILE` for a private CA.
+   (without it the agent falls back to TCP probes). The small `/tmp` tmpfs holds the health-check file. Optional: `NV_CA_FILE` for a private CA.
 3. The agent appears as *Online*. Add data sources of kind *Network scan (agent)* or *SNMP (agent)* and pick the agent –
    or open a subnet in IPAM and click *Scan with agent*.
 

@@ -14,7 +14,8 @@ function runSnippets(token: string) {
   const url = window.location.origin;
   const docker = [
     "docker run -d --name netventory-agent --restart unless-stopped \\",
-    "  --network host --read-only --cap-drop ALL --cap-add NET_RAW \\",
+    "  --network host --read-only --tmpfs /tmp:size=1m \\",
+    "  --cap-drop ALL --cap-add NET_RAW \\",
     "  --security-opt no-new-privileges:true \\",
     `  -e NV_URL=${url} \\`,
     `  -e NV_TOKEN=${token} \\`,
@@ -27,6 +28,7 @@ function runSnippets(token: string) {
     "    restart: unless-stopped",
     "    network_mode: host",
     "    read_only: true",
+    "    tmpfs: [\"/tmp:size=1m\"]",
     "    cap_drop: [ALL]",
     "    cap_add: [NET_RAW]",
     "    security_opt: [\"no-new-privileges:true\"]",

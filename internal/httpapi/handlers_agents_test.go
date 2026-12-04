@@ -89,7 +89,7 @@ func TestDecodeAgentGzipAndLimits(t *testing.T) {
 	zw := gzip.NewWriter(&buf)
 	_, _ = zw.Write([]byte(`{"type":"inventory","records":[{"external_id":"a","type":"server","name":"a"}],"future_field":1}`))
 	_ = zw.Close()
-	r := httptest.NewRequest("POST", "/", &buf)
+	r := httptest.NewRequestWithContext(t.Context(), "POST", "/", &buf)
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Content-Encoding", "gzip")
 	var in agentResultInput
@@ -105,14 +105,14 @@ func TestDecodeAgentGzipAndLimits(t *testing.T) {
 	zw = gzip.NewWriter(&buf)
 	_, _ = zw.Write([]byte(`{"error":"` + strings.Repeat("x", 4096) + `"}`))
 	_ = zw.Close()
-	r = httptest.NewRequest("POST", "/", &buf)
+	r = httptest.NewRequestWithContext(t.Context(), "POST", "/", &buf)
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Content-Encoding", "gzip")
 	if err := decodeAgent(r, 1024, &in); err == nil {
 		t.Fatal("oversized body accepted")
 	}
 
-	r = httptest.NewRequest("POST", "/", strings.NewReader(`{}`))
+	r = httptest.NewRequestWithContext(t.Context(), "POST", "/", strings.NewReader(`{}`))
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Content-Encoding", "br")
 	if err := decodeAgent(r, 1024, &in); err == nil {

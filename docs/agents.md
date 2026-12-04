@@ -50,7 +50,7 @@ container (linux/amd64 and linux/arm64, e.g. a Raspberry Pi 4/5) that collects d
 | Option | Meaning |
 |---|---|
 | Ranges | CIDRs or single addresses, at most /16 (IPv4) or /112 (IPv6) per range |
-| Subnets from IPAM | IPAM prefixes, same size limit (checked when the source is saved); their current CIDR is resolved each time the agent loads its configuration |
+| Subnets from IPAM | IPAM prefixes, same size limit (checked when the source is saved; while a scan uses a subnet it cannot be deleted or enlarged beyond the limit); their current CIDR is resolved each time the agent loads its configuration |
 | Exclude | addresses or CIDRs to skip |
 | TCP ports | `common` (a small default list), a list such as `22,80,443,8000-8010` (max. 1024 ports) or empty for ping only |
 | Packets per second / parallel probes | throttle the scan |

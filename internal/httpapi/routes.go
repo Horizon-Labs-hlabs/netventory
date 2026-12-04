@@ -101,7 +101,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	h("POST /api/prefixes/import", roleEditor, s.importPrefixes)
 	h("GET /api/prefixes/{id}", roleViewer, s.getPrefix)
 	h("PUT /api/prefixes/{id}", roleEditor, s.savePrefix)
-	h("DELETE /api/prefixes/{id}", roleEditor, s.deleteRow("prefixes", "prefix"))
+	h("DELETE /api/prefixes/{id}", roleEditor, s.deletePrefix)
 	h("POST /api/prefixes/{id}/next-free", roleViewer, s.nextFree)
 	h("POST /api/prefixes/{id}/ranges", roleEditor, s.saveRange)
 	h("DELETE /api/ranges/{id}", roleEditor, s.deleteRow("ip_ranges", "range"))

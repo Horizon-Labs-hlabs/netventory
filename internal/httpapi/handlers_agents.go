@@ -561,6 +561,29 @@ func (s *Server) checkAgentSource(ctx context.Context, in *connectorInput) error
 	return nil
 }
 
+// scansUsingPrefix returns the names of agent network scans that scan the IPAM prefix.
+func (s *Server) scansUsingPrefix(ctx context.Context, prefixID string) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT name FROM connectors WHERE kind='agent_netscan'
+		AND lower($1) = ANY(regexp_split_to_array(lower(COALESCE(config->'options'->>'prefix_ids','')), '[\s,;]+'))
+		ORDER BY name`, prefixID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// DELETE /api/prefixes/{id} – refused while an agent network scan uses the subnet.
+func (s *Server) deletePrefix(w http.ResponseWriter, r *http.Request) error {
+	names, err := s.scansUsingPrefix(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	if len(names) > 0 {
+		return errConflict("prefix_scanned", "subnet is scanned by agent source "+strings.Join(names, ", ")+" – remove it there first")
+	}
+	return s.deleteRow("prefixes", "prefix")(w, r)
+}
+
 // GET /api/agent/v1/config
 func (s *Server) agentGetConfig(w http.ResponseWriter, r *http.Request) error {
 	cfg, err := s.buildAgentConfig(r.Context(), agentFrom(r).ID)

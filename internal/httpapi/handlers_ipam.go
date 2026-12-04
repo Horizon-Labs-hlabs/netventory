@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"net/http"
 	"net/netip"
 	"sort"
@@ -490,6 +491,15 @@ func (s *Server) savePrefix(w http.ResponseWriter, r *http.Request) error {
 		audit.Log(ctx, s.db, actor(r), "prefix.created", "prefix", id, in.CIDR, in)
 		writeJSON(w, 201, map[string]string{"id": id})
 		return nil
+	}
+	// Agent network scans skip subnets above the per-target limit: refuse to
+	// enlarge one beyond it while a scan uses it.
+	if _, terr := parseTarget(in.CIDR); terr != nil {
+		if names, err := s.scansUsingPrefix(ctx, id); err != nil {
+			return err
+		} else if len(names) > 0 {
+			return errConflict("prefix_scanned", fmt.Sprintf("subnet is scanned by agent source %s and %s – remove it there first", strings.Join(names, ", "), terr))
+		}
 	}
 	tag, err := s.db.Exec(ctx, `UPDATE prefixes SET cidr=$2::cidr, vrf_id=$3, vlan_id=$4, site_id=$5, purpose=$6, gateway=$7::inet, status=$8, is_pool=$9, description=$10, updated_at=now() WHERE id=$1`,
 		id, in.CIDR, nullable(in.VRFID), nullable(in.VLANID), nullable(in.SiteID), in.Purpose, nullable(in.Gateway), in.Status, in.IsPool, in.Description)

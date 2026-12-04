@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, ExternalLink, Search, ShieldAlert, ShieldCheck, Wrench } from "lucide-react";
-import { SEVERITIES, del, get, post, type VulnFinding, type VulnGroup, type VulnSummary } from "../lib/api";
+import { CheckCircle2, ExternalLink, Radar, Search, ShieldAlert, ShieldCheck, Wrench } from "lucide-react";
+import { SEVERITIES, VULNSCAN, del, get, post, type VulnFinding, type VulnGroup, type VulnSummary } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ago, cx, errMsg, fmtDate } from "../lib/util";
 import { Badge, Button, Card, Empty, ErrorBox, Field, Modal, PageHeader, SeverityBadge, SourceChip, Spinner, TypeIcon, toast } from "../components/ui";
@@ -13,6 +13,14 @@ type ListResp = { summary: VulnSummary; items: VulnGroup[]; top_assets: { id: st
 export function advisoryURL(id: string): string | null {
   if (/^CVE-\d{4}-\d+$/i.test(id)) return `https://nvd.nist.gov/vuln/detail/${id.toUpperCase()}`;
   if (/^GHSA-[\w-]+$/i.test(id)) return `https://github.com/advisories/${id}`;
+  return null;
+}
+
+/** Where a CVE comes from: confirmed by host agent (Wazuh) and network scan, or only seen by the network scan. */
+export function VulnOrigin({ sources, confirmed }: { sources: string[]; confirmed: boolean }) {
+  const { t } = useTranslation();
+  if (confirmed) return <span title={t("vuln.confirmedHint")}><Badge tone="crit" className="whitespace-nowrap font-sans"><ShieldAlert size={11} /> {t("vuln.confirmed")}</Badge></span>;
+  if (sources.length > 0 && sources.every((x) => x === VULNSCAN)) return <span title={t("vuln.networkFindingHint")}><Badge tone="warn" className="whitespace-nowrap font-sans"><Radar size={11} /> {t("vuln.networkFinding")}</Badge></span>;
   return null;
 }
 
@@ -91,17 +99,18 @@ export function VulnerabilitiesPage() {
             ) : (
               <div className="overflow-x-auto scroll-thin">
                 <table className={cx("data", list.isFetching && "opacity-70")}>
-                  <thead><tr><th>{t("vuln.cve")}</th><th>{t("vuln.severity")}</th><th>{t("vuln.package")}</th><th>{t("vuln.assets")}</th><th>{t("vuln.fix")}</th><th>{t("vuln.firstSeen")}</th></tr></thead>
+                  <thead><tr><th>{t("vuln.cve")}</th><th>{t("vuln.severity")}</th><th>{t("vuln.package")}</th><th>{t("vuln.assets")}</th><th>{t("vuln.sources")}</th><th>{t("vuln.fix")}</th><th>{t("vuln.firstSeen")}</th></tr></thead>
                   <tbody>
                     {list.data.items.map((v) => (
                       <tr key={v.cve} className={cx("cursor-pointer", v.accepted && "opacity-55")} onClick={() => setOpen(v.cve)}>
                         <td className="max-w-[420px]">
-                          <div className="flex items-center gap-2 font-mono text-[12.5px] font-semibold">{v.cve}{v.accepted && <Badge>{t("vuln.acceptedBadge")}</Badge>}</div>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12.5px] font-semibold"><span className="whitespace-nowrap">{v.cve}</span>{v.accepted && <Badge>{t("vuln.acceptedBadge")}</Badge>}<VulnOrigin sources={v.sources ?? []} confirmed={v.confirmed} /></div>
                           {v.title && <div className="truncate text-[12px] text-fg-soft" title={v.title}>{v.title}</div>}
                         </td>
                         <td><SeverityBadge s={v.severity} cvss={v.cvss} /></td>
                         <td className="max-w-[220px] truncate text-[12.5px]" title={(v.packages ?? []).join(", ")}>{(v.packages ?? []).join(", ") || "–"}</td>
                         <td className="font-semibold">{v.assets}</td>
+                        <td><div className="flex flex-wrap gap-1">{(v.sources ?? []).map((x) => <SourceChip key={x} kind={x} />)}</div></td>
                         <td>{v.fixable ? <Badge tone="brand"><Wrench size={11} /> {t("vuln.fixAvailable")}</Badge> : <span className="text-fg-soft">–</span>}</td>
                         <td className="whitespace-nowrap text-[12.5px] text-fg-soft">{ago(v.first_seen)}</td>
                       </tr>
@@ -179,7 +188,7 @@ export function CveModal({ cve, onClose }: { cve: string | null; onClose: () => 
                 {f.map((x, i) => (
                   <tr key={i}>
                     <td><Link to={`/assets/${x.asset_id}`} onClick={onClose} className="inline-flex items-center gap-2 font-medium hover:text-brand"><TypeIcon type={x.asset_type} size={14} className="text-fg-soft" />{x.asset_name}</Link></td>
-                    <td className="text-[12.5px]">{x.package || "–"}</td>
+                    <td className="text-[12.5px]">{x.package || (x.template_id ? <span className="font-mono text-[12px]" title={t("vuln.template")}>{x.template_id}</span> : "–")}</td>
                     <td className="font-mono text-[12px]">{x.version || "–"}</td>
                     <td className="font-mono text-[12px]">{x.fixed_version ? <span className="text-brand-deep dark:text-brand-lite">{x.fixed_version}</span> : "–"}</td>
                     <td className="max-w-[240px] truncate text-[12px] text-fg-soft" title={x.target}>{x.target || "–"}</td>
@@ -220,6 +229,14 @@ export function AssetVulnsTab({ assetId }: { assetId: string }) {
   const q = useQuery({ queryKey: ["asset-vulns", assetId], queryFn: () => get<VulnFinding[]>(`/assets/${assetId}/vulnerabilities`) });
   if (q.isLoading) return <Spinner />;
   const rows = q.data ?? [];
+  // Sources per CVE on this asset: Wazuh + network scan = confirmed.
+  const byCve = new Map<string, string[]>();
+  for (const v of rows) {
+    const l = byCve.get(v.cve) ?? [];
+    if (!l.includes(v.source)) l.push(v.source);
+    byCve.set(v.cve, l);
+  }
+  const seen = new Set<string>();
   return (
     <div className="card overflow-hidden">
       <ErrorBox error={q.error} />
@@ -228,21 +245,27 @@ export function AssetVulnsTab({ assetId }: { assetId: string }) {
           <table className="data">
             <thead><tr><th>{t("vuln.cve")}</th><th>{t("vuln.severity")}</th><th>{t("vuln.package")}</th><th>{t("vuln.installed")}</th><th>{t("vuln.fixedIn")}</th><th>{t("vuln.target")}</th><th>{t("field.sources")}</th><th>{t("vuln.firstSeen")}</th></tr></thead>
             <tbody>
-              {rows.map((v, i) => (
+              {rows.map((v, i) => {
+                const srcs = byCve.get(v.cve) ?? [];
+                const first = !seen.has(v.cve);
+                seen.add(v.cve);
+                return (
                 <tr key={i} className={cx("cursor-pointer", v.accepted && "opacity-55")} onClick={() => setOpen(v.cve)}>
                   <td className="max-w-[360px]">
-                    <div className="flex items-center gap-2 font-mono text-[12.5px] font-semibold">{v.cve}{v.accepted && <Badge>{t("vuln.acceptedBadge")}</Badge>}</div>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12.5px] font-semibold"><span className="whitespace-nowrap">{v.cve}</span>{v.accepted && <Badge>{t("vuln.acceptedBadge")}</Badge>}
+                      {first && <VulnOrigin sources={srcs} confirmed={srcs.includes("wazuh") && srcs.includes(VULNSCAN)} />}</div>
                     {v.title && <div className="truncate text-[12px] text-fg-soft" title={v.title}>{v.title}</div>}
                   </td>
                   <td><SeverityBadge s={v.severity} cvss={v.cvss} /></td>
-                  <td className="text-[12.5px]">{v.package || "–"}</td>
+                  <td className="text-[12.5px]">{v.package || (v.template_id ? <span className="font-mono text-[12px]" title={t("vuln.template")}>{v.template_id}</span> : "–")}</td>
                   <td className="font-mono text-[12px]">{v.version || "–"}</td>
                   <td className="font-mono text-[12px]">{v.fixed_version || "–"}</td>
                   <td className="max-w-[220px] truncate text-[12px] text-fg-soft" title={v.target}>{v.target || "–"}</td>
                   <td><SourceChip kind={v.source} /></td>
                   <td className="whitespace-nowrap text-[12.5px] text-fg-soft">{ago(v.first_seen_at)}</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

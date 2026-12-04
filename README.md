@@ -196,6 +196,7 @@ are never returned by the API. The UI never queries the source systems live – 
 | Pi-hole v6 (v5 legacy) | web or app password (v5: API token) | local DNS records → DNS inventory | name resolution, service probe |
 | Network scan (via agent) | none – a [netventory-agent](https://github.com/Horizon-Labs-hlabs/netventory-agent) inside the network | live hosts, MAC + vendor, reverse DNS, open TCP ports | host up/down |
 | SNMP (via agent) | SNMP v2c community or v3 user (read-only) | switches, firewalls, Synology/QNAP NAS, custom OIDs: model, serial, firmware, interfaces, LLDP neighbours | reachability, ports, disks/RAID |
+| Vulnerability scan (via agent) | none – a [netventory-vulnscan](https://github.com/Horizon-Labs-hlabs/netventory-vulnscan) inside the network, limited by its local `NV_SCAN_ALLOW` | findings (CVE or template ID, host:port) of known assets in scope; never creates assets | – |
 
 **Rancher:** platform namespaces (`kube-*`, `cattle-*`, `fleet-*`, `cert-manager`, `ingress-nginx`, …) are skipped by
 default – override with the *exclude namespaces* option. Findings of skipped workloads are attached to the cluster asset.
@@ -212,6 +213,12 @@ Networks the server cannot reach – branch offices, OT/IoT segments, a home lab
 configuration and jobs and pushes results back – no inbound ports. Agents, their data sources and the ranges to scan are
 managed under *Data sources → Agents*; any IPAM subnet can be scanned with *Scan with agent*. Details: [docs/agents.md](docs/agents.md).
 
+A separate scanner image, **[netventory-vulnscan](https://github.com/Horizon-Labs-hlabs/netventory-vulnscan)**, checks
+known assets for vulnerabilities over the network with signed, built-in templates. It only scans inside the networks its
+operator allows locally (`NV_SCAN_ALLOW` – Netventory cannot widen that), can scan new assets as soon as an inventory
+reports them, and marks CVEs that Wazuh reports and the network scan confirms as *Confirmed (network)*.
+See [docs/agents.md](docs/agents.md#vulnerability-scanner).
+
 ## Security
 
 Security is a design goal, not an afterthought:
@@ -223,6 +230,8 @@ Security is a design goal, not an afterthought:
   SBOM, SLSA provenance and a keyless **cosign** signature on every release image.
 - Agents use their own hashed `nva_` tokens that only work on the agent API, see only their own data sources and
   never open a port; uploads are size-limited. See [docs/agents.md](docs/agents.md#security).
+- The vulnerability scanner's scan boundary (`NV_SCAN_ALLOW`) is enforced on the scanner itself; Netventory can only
+  narrow it, never widen it. See [docs/agents.md](docs/agents.md#trust-model).
 
 Read more in [docs/security.md](docs/security.md). Please report vulnerabilities privately – see [SECURITY.md](SECURITY.md).
 

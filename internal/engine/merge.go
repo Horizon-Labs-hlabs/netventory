@@ -13,6 +13,10 @@ import (
 
 var ErrSameAsset = errors.New("cannot merge an asset with itself")
 
+// ErrScannerRecord is returned when a scanner record is to be split off: it
+// only carries findings of its asset and cannot describe an asset itself.
+var ErrScannerRecord = errors.New("findings of the vulnerability scanner cannot be split off")
+
 // Merge moves everything of source into target and deletes source.
 // Manual values of target win; empty target fields are filled from source.
 func (e *Engine) Merge(ctx context.Context, a audit.Actor, targetID, sourceID string) error {
@@ -87,14 +91,19 @@ func (e *Engine) Split(ctx context.Context, a audit.Actor, recordID string) (str
 	defer func() { _ = tx.Rollback(ctx) }()
 	var oldAsset *string
 	var data []byte
-	if err := tx.QueryRow(ctx, `SELECT asset_id::text, data FROM source_records WHERE id=$1 FOR UPDATE`, recordID).Scan(&oldAsset, &data); err != nil {
+	var kind string
+	if err := tx.QueryRow(ctx, `SELECT s.asset_id::text, s.data, c.kind FROM source_records s JOIN connectors c ON c.id=s.connector_id WHERE s.id=$1 FOR UPDATE OF s`,
+		recordID).Scan(&oldAsset, &data, &kind); err != nil {
 		return "", err
 	}
 	if oldAsset == nil {
 		return "", pgx.ErrNoRows
 	}
+	if kind == KindVulnscan {
+		return "", ErrScannerRecord
+	}
 	var n int
-	_ = tx.QueryRow(ctx, `SELECT count(*) FROM source_records WHERE asset_id=$1`, *oldAsset).Scan(&n)
+	_ = tx.QueryRow(ctx, `SELECT count(*) FROM source_records s JOIN connectors c ON c.id=s.connector_id WHERE s.asset_id=$1 AND c.kind <> 'agent_vulnscan'`, *oldAsset).Scan(&n)
 	if n < 2 {
 		return "", errors.New("asset has only one source record")
 	}

@@ -4,6 +4,10 @@ Netventory pulls data from APIs it can reach. Networks it cannot reach – branc
 NAT – are covered by **[netventory-agent](https://github.com/Horizon-Labs-hlabs/netventory-agent)**: a small, stateless
 container (linux/amd64 and linux/arm64, e.g. a Raspberry Pi 4/5) that collects data on site and sends it to Netventory.
 
+A second, separate agent image, **[netventory-vulnscan](https://github.com/Horizon-Labs-hlabs/netventory-vulnscan)**,
+checks known assets for vulnerabilities over the network (see [Vulnerability scanner](#vulnerability-scanner-agent_vulnscan)).
+It speaks the same protocol but has its own, stricter trust model.
+
 ## How it works
 
 ```
@@ -70,6 +74,77 @@ open ports. Status runs report hosts as up or down.
 
 All SNMP access is read-only; use a read-only community or view.
 
+### Vulnerability scanner (`agent_vulnscan`)
+
+Run by **netventory-vulnscan**, never by netventory-agent. The scanner wraps Nuclei as a hardened library: only the
+signed templates baked into its image, no code/JavaScript/headless templates, no out-of-band (interactsh) callbacks.
+
+| Option | Meaning |
+|---|---|
+| Scan ranges / subnets from IPAM | the scope, same limits as the network scan (/16 resp. /112 per range) |
+| Asset types / tags | only assets of these types / with one of these tags (empty = all) |
+| Minimum severity | `info`, `low`, `medium` (default), `high`, `critical` |
+| Templates | comma list of template tags or IDs (`[a-z0-9_-]`, max. 50); empty = all built-in templates |
+| Requests per second | 1–500, default 50 (the scanner's local `NV_SCAN_MAX_RATE` caps it further) |
+| Scan new assets right away | default on: see below |
+| Inventory interval | full scan at most once a day (minimum 86 400 s, default weekly); there are no status runs |
+
+- The scanner never discovers anything: Netventory resolves the scope to **known assets** (`scan_targets` in the agent
+  configuration: asset ID, name, in-scope addresses, host name and the open ports a network scan reported). Decommissioned
+  assets are skipped.
+- Findings are attached to the scanned asset through a scanner record (`link_reason = vulnscan`). These records never
+  create, move or describe assets: they are not used for duplicate detection, field values, *last seen* or the
+  *source* filter, and they cannot be split off. Only the findings of the assets reported as fully scanned are replaced;
+  assets that are unknown or outside the scope are ignored.
+- **Scan new assets:** when any inventory (API source or agent) creates an asset or gives one a new address inside the
+  scope, Netventory queues a partial `run` job with `params.asset_ids` for that asset. While such a job is still pending,
+  further assets are added to it instead of creating another job. This happens after the inventory is stored, in its own
+  transaction; a failure never fails the inventory.
+- Findings without a CVE are stored as `NUCLEI-<template-id>`. In the vulnerability views a CVE that Wazuh reports and
+  the scanner confirms on the same asset is marked *Confirmed (network)*; one that only the scanner reports is a
+  *Network finding*.
+
+## Vulnerability scanner
+
+Create the agent like any other (*Data sources → Agents → Add agent*) and choose *Vulnerability scanner* in the token
+dialog for the matching snippet:
+
+```sh
+docker run -d --name netventory-vulnscan --restart unless-stopped \
+  --read-only --cap-drop ALL \
+  --security-opt no-new-privileges:true \
+  --tmpfs /tmp:size=64m,noexec,nosuid,nodev \
+  --pids-limit 256 --memory 512m \
+  -e NV_URL=https://netventory.example.com \
+  -e NV_TOKEN=nva_… \
+  -e NV_SCAN_ALLOW=192.168.10.0/24,10.20.0.0/16 \
+  ghcr.io/horizon-labs-hlabs/netventory-vulnscan:latest
+```
+
+No host network and no capabilities are needed: the scanner only opens outgoing TCP connections. No seccomp profile
+file is needed either: on top of Docker's default profile, the scanner installs its own seccomp filter in-process at
+start (no `execve`, `ptrace`, namespaces, `bpf`, `io_uring` and more) and refuses to start if it cannot.
+
+Start the scanner before you add its source: an agent that has not registered yet counts as a netventory-agent and is
+not offered for *Vulnerability scan (agent)*. The scanner registers with `capabilities: ["vulnscan"]`. Netventory only lets it run *Vulnerability scan (agent)*
+sources – and never lets a netventory-agent run them – both when a source is saved and when the configuration and jobs
+are handed out.
+
+### Trust model
+
+- **`NV_SCAN_ALLOW` is the boundary, and it is local.** It is a mandatory, comma-separated CIDR list set on the scanner
+  host. The scanner refuses every target outside it – also after DNS resolution and on redirects. Netventory has no way to
+  change or widen it: a compromised or misconfigured Netventory can at most ask for scans *inside* what the scanner's
+  operator allowed. Keep the list as small as the networks you actually want scanned.
+- The scope in Netventory narrows the scan further (which assets, types, tags, templates, severity, rate); it never
+  widens `NV_SCAN_ALLOW`.
+- Templates are fixed in the image and signed; Netventory can only pick from them by tag or ID. It cannot send templates,
+  code or commands.
+- The scanner sends no credentials and gets none (`secret` is always empty).
+- Its results can only add or remove findings of assets in the source's scope. They cannot create or change assets.
+- A vulnerability scan sends real attack-like requests. Agree on scope, time window (`NV_SCAN_WINDOW`) and rate with
+  whoever runs the systems and the IDS before the first scan.
+
 ## Security
 
 - Agent tokens (`nva_…`) only work on `/api/agent/v1` and user tokens never work there. An agent only sees and writes
@@ -89,8 +164,25 @@ All endpoints take `Authorization: Bearer nva_…` and JSON (uploads may be gzip
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/agent/v1/register` | hello with hostname, version, arch, IPs, `protocol` → `agent_id`, `poll_interval`, `config_version` (426 if the protocol does not match) |
-| `GET /api/agent/v1/poll` | heartbeat → `config_version`, `poll_interval`, `jobs[]` (`run` or `test`) |
-| `GET /api/agent/v1/config` | all sources of the agent incl. credentials and resolved scan targets |
-| `POST /api/agent/v1/results/{source}` | `{"type":"inventory","records":[…]}` or `{"type":"status","statuses":[…]}`, optional `error` |
+| `POST /api/agent/v1/register` | hello with hostname, version, arch, IPs, `protocol`, optional `capabilities` → `agent_id`, `poll_interval`, `config_version`, `capabilities` (426 if the protocol does not match) |
+| `GET /api/agent/v1/poll` | heartbeat → `config_version`, `poll_interval`, `jobs[]` (`run` or `test`, optional `params`) |
+| `GET /api/agent/v1/config` | the sources of the agent whose kind it supports, incl. credentials and resolved scan targets |
+| `POST /api/agent/v1/results/{source}` | `{"type":"inventory","records":[…]}`, `{"type":"status","statuses":[…]}` or (scanner) `{"type":"vulns","scanned":[…],"vulns":[…]}`, optional `error` |
 | `POST /api/agent/v1/jobs/{id}/result` | `{"ok":true,"error":"","test":{…}}` |
+
+**Capabilities.** `capabilities` is a list of `netscan`, `snmp`, `vulnscan`; unknown values are refused (400). An agent
+that sends none is a netventory-agent (`["netscan","snmp"]`). An agent runs sources of kind `agent_<capability>`;
+`/config`, `/poll` and `/results` ignore sources of other kinds (404 for results).
+
+**Scanner configuration.** An `agent_vulnscan` source has `options` `severity`, `templates` and `rate` (defaults filled
+in), an empty `secret`, `status_interval` 0 and
+`scan_targets: [{"asset_id", "name", "ips": [...], "hostname", "ports": [int]}]`.
+
+**Jobs.** `{"id", "connector_id", "type": "run", "params": {"asset_ids": [...]}}` scans only these assets; a `run`
+without `params` scans all `scan_targets`. A `test` job is answered with `{"version", "message": "<n> templates loaded"}`.
+A running scan job expires after 24 h (other jobs after 30 min).
+
+**Scanner results.** `scanned` lists the asset IDs fully scanned in this run (also those without findings); `vulns` are
+`{"external_id": "<asset id>", "cve": "CVE-…" | "NUCLEI-<template-id>", "severity", "cvss", "title",
+"target": "host:port", "template_id"}`. Limits as for inventories (gzip, 32 MiB, 100 000 entries). With `error` set the
+run is recorded as failed, but findings of the assets listed in `scanned` are still stored.

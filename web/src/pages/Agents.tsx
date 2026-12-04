@@ -5,10 +5,47 @@ import { useTranslation } from "react-i18next";
 import { KeyRound, Plus, RadioTower, Trash2 } from "lucide-react";
 import { del, get, patch, post, type Agent } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { ago, errMsg } from "../lib/util";
+import { ago, cx, errMsg } from "../lib/util";
 import { Badge, Button, Copy, Empty, ErrorBox, Field, Modal, PageHeader, Spinner, toast, useConfirm } from "../components/ui";
 
 const IMAGE = "ghcr.io/horizon-labs-hlabs/netventory-agent:latest";
+const SCANNER_IMAGE = "ghcr.io/horizon-labs-hlabs/netventory-vulnscan:latest";
+// Placeholder in the documentation range (RFC 5737): it scans nothing until replaced.
+const SCAN_ALLOW_HINT = "192.0.2.0/24";
+
+// The scanner gets no host network and no capabilities: it only opens
+// outgoing TCP connections. NV_SCAN_ALLOW is its local, mandatory boundary.
+function scannerSnippets(token: string) {
+  const url = window.location.origin;
+  const docker = [
+    "docker run -d --name netventory-vulnscan --restart unless-stopped \\",
+    "  --read-only --cap-drop ALL \\",
+    "  --security-opt no-new-privileges:true \\",
+    "  --tmpfs /tmp:size=64m,noexec,nosuid,nodev \\",
+    "  --pids-limit 256 --memory 512m \\",
+    `  -e NV_URL=${url} \\`,
+    `  -e NV_TOKEN=${token} \\`,
+    `  -e NV_SCAN_ALLOW=${SCAN_ALLOW_HINT} \\`,
+    `  ${SCANNER_IMAGE}`,
+  ].join("\n");
+  const compose = [
+    "services:",
+    "  netventory-vulnscan:",
+    `    image: ${SCANNER_IMAGE}`,
+    "    restart: unless-stopped",
+    "    read_only: true",
+    "    tmpfs: [\"/tmp:size=64m,noexec,nosuid,nodev\"]",
+    "    cap_drop: [ALL]",
+    "    security_opt: [\"no-new-privileges:true\"]",
+    "    pids_limit: 256",
+    "    mem_limit: 512m",
+    "    environment:",
+    `      NV_URL: ${url}`,
+    `      NV_TOKEN: ${token}`,
+    `      NV_SCAN_ALLOW: ${SCAN_ALLOW_HINT}   # the ONLY networks it may scan – replace`,
+  ].join("\n");
+  return { docker, compose };
+}
 
 function runSnippets(token: string) {
   const url = window.location.origin;
@@ -49,6 +86,7 @@ export function AgentsPage() {
   const [f, setF] = useState({ name: "", poll_interval: 30 });
   const [err, setErr] = useState<string | null>(null);
   const [token, setToken] = useState<{ name: string; token: string } | null>(null);
+  const [image, setImage] = useState<"agent" | "scanner">("agent");
   const refresh = () => qc.invalidateQueries({ queryKey: ["agents"] });
 
   const doCreate = async () => {
@@ -69,7 +107,7 @@ export function AgentsPage() {
     if (!(await confirm.ask(t("common.confirmDelete")))) return;
     try { await del(`/agents/${a.id}`); void refresh(); } catch (e) { toast.err(a.sources > 0 ? t("agents.inUse") : errMsg(e)); }
   };
-  const snippets = token ? runSnippets(token.token) : null;
+  const snippets = token ? (image === "scanner" ? scannerSnippets(token.token) : runSnippets(token.token)) : null;
 
   return (
     <>
@@ -82,7 +120,7 @@ export function AgentsPage() {
         {q.isLoading ? <Spinner /> : !q.data?.length ? <Empty icon={<RadioTower size={36} />}>{t("agents.empty")}</Empty> : (
           <div className="overflow-x-auto scroll-thin">
             <table className="data">
-              <thead><tr><th>{t("common.name")}</th><th>{t("common.status")}</th><th>{t("agents.host")}</th><th>{t("agents.version")}</th><th>{t("nav.sources")}</th><th>{t("common.lastSeen")}</th><th /></tr></thead>
+              <thead><tr><th>{t("common.name")}</th><th>{t("common.status")}</th><th>{t("agents.host")}</th><th>{t("agents.version")}</th><th>{t("agents.capabilities")}</th><th>{t("nav.sources")}</th><th>{t("common.lastSeen")}</th><th /></tr></thead>
               <tbody>
                 {q.data.map((a) => (
                   <tr key={a.id}>
@@ -94,6 +132,7 @@ export function AgentsPage() {
                     </td>
                     <td className="text-[12.5px]">{a.hostname || "–"}<div className="font-mono text-[11px] text-fg-soft">{[a.remote_ip, ...a.ips.slice(0, 2)].filter(Boolean).join(" · ")}</div></td>
                     <td className="text-[12.5px]">{a.version || "–"}{a.arch && <span className="ml-1 text-fg-soft">{a.os}/{a.arch}</span>}</td>
+                    <td><div className="flex flex-wrap gap-1">{(a.capabilities ?? []).map((c) => <Badge key={c} tone={c === "vulnscan" ? "crit" : "neutral"} className="whitespace-nowrap">{t(`agents.caps.${c}`, { defaultValue: c })}</Badge>)}</div></td>
                     <td><Link to="/sources" className="font-semibold hover:text-brand">{a.sources}</Link></td>
                     <td className="whitespace-nowrap text-[12.5px] text-fg-soft">{ago(a.last_seen_at)}</td>
                     <td className="whitespace-nowrap text-right">
@@ -129,6 +168,15 @@ export function AgentsPage() {
         {token && snippets && (
           <div className="grid gap-4">
             <p className="m-0 rounded-lg bg-warn/15 px-3 py-2 text-[12.5px]">{t("agents.tokenOnce")}</p>
+            <div className="flex gap-2">
+              {(["agent", "scanner"] as const).map((im) => (
+                <button key={im} type="button" onClick={() => setImage(im)}
+                  className={cx("flex-1 rounded-xl border px-3 py-2 text-left font-head text-[13px] font-bold", image === im ? "border-brand bg-brand/8" : "border-line hover:border-brand/50")}>
+                  {t(im === "agent" ? "agents.imageAgent" : "agents.imageScanner")}
+                </button>
+              ))}
+            </div>
+            {image === "scanner" && <p className="m-0 rounded-lg bg-crit/10 px-3 py-2 text-[12.5px]">{t("agents.scannerHint")}</p>}
             <Field label="NV_TOKEN">
               <div className="flex items-center gap-2"><code className="input flex-1 overflow-x-auto font-mono text-[12px]">{token.token}</code><Copy text={token.token}><span className="font-sans text-[12px]">{t("common.copy")}</span></Copy></div>
             </Field>
@@ -140,7 +188,7 @@ export function AgentsPage() {
               <div className="mb-1 flex items-center justify-between text-[12px] font-semibold text-fg-soft">docker-compose.yml<Copy text={snippets.compose}><span className="font-sans">{t("common.copy")}</span></Copy></div>
               <pre className="m-0 overflow-x-auto rounded-lg bg-soft p-3 font-mono text-[11.5px]">{snippets.compose}</pre>
             </div>
-            <p className="m-0 text-[12.5px] text-fg-soft">{t("agents.runHint")}</p>
+            {image === "agent" && <p className="m-0 text-[12.5px] text-fg-soft">{t("agents.runHint")}</p>}
           </div>
         )}
       </Modal>

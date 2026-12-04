@@ -27,6 +27,10 @@ type vulnGroup struct {
 	Fixable   bool      `json:"fixable" db:"fixable"`
 	FirstSeen time.Time `json:"first_seen" db:"first_seen"`
 	Accepted  bool      `json:"accepted" db:"accepted"`
+	// Source kinds that report the CVE; Confirmed: on at least one asset
+	// both Wazuh and the network scanner (agent_vulnscan) report it.
+	Sources   []string `json:"sources" db:"sources"`
+	Confirmed bool     `json:"confirmed" db:"confirmed"`
 }
 
 type vulnSummary struct {
@@ -83,7 +87,11 @@ func (s *Server) listVulns(w http.ResponseWriter, r *http.Request) error {
 	grouped := `SELECT v.cve, (` + sevRank + `)[max(array_position(` + sevRank + `, v.severity))] AS severity,
 		max(v.cvss) AS cvss, max(v.title) AS title, count(DISTINCT v.asset_id)::int AS assets,
 		(array_remove(array_agg(DISTINCT v.package), ''))[1:6] AS packages, bool_or(v.fixed_version<>'') AS fixable,
-		min(v.first_seen_at) AS first_seen, EXISTS(SELECT 1 FROM accepted_vulnerabilities x WHERE x.cve=v.cve) AS accepted
+		min(v.first_seen_at) AS first_seen, EXISTS(SELECT 1 FROM accepted_vulnerabilities x WHERE x.cve=v.cve) AS accepted,
+		array_agg(DISTINCT v.source ORDER BY v.source) AS sources,
+		bool_or(CASE WHEN v.source='agent_vulnscan' THEN EXISTS(SELECT 1 FROM vulnerabilities w
+			JOIN source_records ws ON ws.id=w.source_record_id AND NOT ws.gone JOIN connectors wc ON wc.id=ws.connector_id
+			WHERE w.cve=v.cve AND ws.asset_id=v.asset_id AND wc.kind='wazuh') ELSE false END) AS confirmed
 		FROM (` + openVulns + `) v WHERE ` + strings.Join(where, " AND ") + ` GROUP BY v.cve`
 	items, err := list[vulnGroup](ctx, s.db, `SELECT g.* FROM (`+grouped+`) g WHERE `+strings.Join(having, " AND ")+`
 		ORDER BY array_position(`+sevRank+`, g.severity) DESC, g.cvss DESC NULLS LAST, g.assets DESC, g.cve LIMIT 2000`, args...)
@@ -125,6 +133,7 @@ type vulnFinding struct {
 	Version       string    `json:"version" db:"version"`
 	FixedVersion  string    `json:"fixed_version" db:"fixed_version"`
 	Target        string    `json:"target" db:"target"`
+	TemplateID    string    `json:"template_id" db:"template_id"`
 	Source        string    `json:"source" db:"source"`
 	ConnectorName string    `json:"connector_name" db:"connector_name"`
 	FirstSeenAt   time.Time `json:"first_seen_at" db:"first_seen_at"`
@@ -133,7 +142,7 @@ type vulnFinding struct {
 }
 
 const findingSelect = `SELECT v.asset_id::text AS asset_id, v.asset_name, v.asset_type, v.cve, v.severity, v.cvss, v.title, v.package, v.version,
-	v.fixed_version, v.target, v.source, v.connector_name, v.first_seen_at, v.last_seen_at,
+	v.fixed_version, v.target, v.template_id, v.source, v.connector_name, v.first_seen_at, v.last_seen_at,
 	EXISTS(SELECT 1 FROM accepted_vulnerabilities x WHERE x.cve=v.cve) AS accepted FROM (` + openVulns + `) v`
 
 var cveRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$`)

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Combine, ExternalLink, Eye, EyeOff, GitBranch, Lock, Pencil, Plus, Scissors, Star, Trash2, Zap } from "lucide-react";
-import { RELATION_TYPES, del, get, patch, post, type Asset, type AssetDetail, type AuditEntry, type Health, type Prefix, type SourceRecord } from "../lib/api";
+import { RELATION_TYPES, VULNSCAN, del, get, patch, post, type Asset, type AssetDetail, type AuditEntry, type Health, type Prefix, type SourceRecord } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ago, cx, errMsg, fmtDate } from "../lib/util";
 import { AssetForm } from "../components/AssetForm";
@@ -553,7 +553,7 @@ function SourcesTab({ d, onRefresh }: { d: AssetDetail; onRefresh: () => void })
               {r.gone && <Badge tone="warn">{t("asset.gone")}</Badge>}
             </div>
             <div className="mt-2 text-[11.5px] text-fg-soft">{t("common.lastSeen")} {ago(r.last_seen_at)} · {t("common.created")} {fmtDate(r.first_seen_at)}</div>
-            {can("editor") && d.records.length > 1 && (
+            {can("editor") && r.kind !== VULNSCAN && d.records.filter((x) => x.kind !== VULNSCAN).length > 1 && (
               <Button size="sm" variant="ghost" className="mt-2 -ml-2" icon={<Scissors size={13} />} onClick={() => split(r)}>{t("asset.split")}</Button>
             )}
           </div>

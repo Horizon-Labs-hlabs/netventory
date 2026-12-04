@@ -85,6 +85,8 @@ type Vuln struct {
 	FixedVersion string  `json:"fixed_version,omitempty"`
 	Title        string  `json:"title,omitempty"`
 	Target       string  `json:"target,omitempty"`
+	// Network scanner only: the detection template that matched.
+	TemplateID string `json:"template_id,omitempty"`
 }
 
 // VulnSource is implemented by connectors that report vulnerabilities. It

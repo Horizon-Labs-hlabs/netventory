@@ -6,6 +6,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- Vulnerability scanner agent ([netventory-vulnscan](https://github.com/Horizon-Labs-hlabs/netventory-vulnscan)): new
+  source kind *Vulnerability scan (agent)* (`agent_vulnscan`) with scope (ranges and/or IPAM subnets, asset types, tags),
+  minimum severity, template tags/IDs, rate and *scan new assets*. Netventory resolves the scope to known assets
+  (`scan_targets`, incl. open ports from network scans) and stores the findings per scanned asset; scanner records never
+  create or change assets.
+- New assets and new addresses reported by any inventory trigger a partial scan (`run` job with `params.asset_ids`) of
+  scanner sources whose scope contains them; pending jobs absorb further assets.
+- Agent capabilities: agents announce `netscan`, `snmp` and/or `vulnscan` on register (default `netscan`,`snmp`); sources,
+  configuration, jobs and uploads are limited to supported kinds. Capabilities are shown on the agents page, which also
+  offers a hardened `docker run`/Compose snippet for the scanner with the mandatory `NV_SCAN_ALLOW`.
+- Vulnerability list and asset tab show the sources of each CVE and the badges *Confirmed (network)* (Wazuh and the
+  network scan agree) and *Network finding* (scanner only); findings show the matching template.
+
+### Changed
+- Agent protocol 1 (backwards compatible): `capabilities` on register, `params` on jobs, `scan_targets` in the
+  configuration of scanner sources, result type `vulns`. Database migration `0010_vulnscan`.
+
 ## [0.6.3] – 2026-12-04
 
 ### Fixed

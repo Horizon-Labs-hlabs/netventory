@@ -29,5 +29,13 @@
 - TLS verification on by default, custom CA per connector, no redirects followed, response bodies capped at 64 MiB, timeouts per call.
 - The browser never talks to the source systems; the UI only shows cached data.
 
+## Agents
+- Separate credentials: agent tokens `nva_…` (256 bit, only the SHA-256 hash is stored, shown once, rotatable) only work on `/api/agent/v1`; user sessions and `nv_` API tokens never work there, and agent tokens never work on the rest of the API.
+- An agent only reads its own configuration and only writes results for its own sources; requests for other sources answer 404 (no oracle). Disabling an agent or rotating its token takes effect on the next request.
+- Agent API requests are rate-limited per IP; uploads are capped at 32 MiB after gzip decompression and 100 000 records; scan targets are limited to /16 (IPv4) or /112 (IPv6) each, also for IPAM subnets.
+- Credentials of agent sources (SNMP community, v3 user) are stored encrypted like every connector secret and delivered to the agent only over the agent's HTTPS connection; the agent keeps them in memory only.
+- Trust model: results of an agent go through the normal reconcile pipeline, so a record with a matching serial number or MAC is merged into an existing asset. Treat an agent like any other data source with write access to the inventory – run it on a trusted host and rotate its token if the host is compromised.
+- The agent container itself: distroless, non-root, read-only root file system, `cap_drop: [ALL]` (+ `NET_RAW` only for ICMP), outbound connections only. See the [agent's SECURITY.md](https://github.com/Horizon-Labs-hlabs/netventory-agent/blob/main/SECURITY.md).
+
 ## Supply chain
 See [SECURITY.md](../SECURITY.md) and `web/pnpm-workspace.yaml`.

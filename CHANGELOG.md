@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- Documentation: agents in the README (overview, FAQ on network scans, security) and in `docs/security.md`, including
+  the trust model of agent results. Helm chart 0.1.1 with `snmp` and `network-scanner` keywords.
+- Demo data now includes agents with network scan and SNMP results; README screenshot of the agents page.
+
 ## [0.6.0] – 2026-12-04
 
 ### Added

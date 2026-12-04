@@ -24,7 +24,8 @@ and small to mid-sized IT teams. It answers the everyday questions in one place:
 
 Instead of yet another spreadsheet that is outdated after a week, Netventory **pulls its data from the systems you already
 run** – Proxmox VE, VMware vCenter, Checkmk, Wazuh, Rancher/Kubernetes and Pi-hole – merges duplicates into one asset and
-shows what needs attention. It ships as a single ~30 MB container next to PostgreSQL.
+shows what needs attention. Where no API exists, a small **agent** scans the network and polls switches, firewalls and NAS
+devices over SNMP – also in branch offices and segments the server cannot reach. It ships as a single ~30 MB container next to PostgreSQL.
 
 **Website:** [hlabs.biz/netventory.html](https://hlabs.biz/netventory.html) · made by [Horizon Labs](https://hlabs.biz) · licensed under the [AGPL-3.0](LICENSE).
 
@@ -63,6 +64,8 @@ shows what needs attention. It ships as a single ~30 MB container next to Postgr
 
 ### Automatic discovery and duplicate detection
 - Read-only connectors keep the inventory current – see [Connectors](#connectors-data-sources).
+- **Agents** for networks the server cannot reach: a small container (also on a Raspberry Pi) runs a **network scan**
+  (ping, TCP ports, MAC + vendor, reverse DNS) and **SNMP** collection on site and pushes the results – no inbound ports.
 - The same machine reported by vCenter, Checkmk and Wazuh becomes **one asset**: matching by serial number,
   SMBIOS/BIOS UUID (including VMware serial ↔ UUID), MAC, FQDN, host name and IP.
 - Uncertain matches land in a **merge queue** with a side-by-side comparison; every merge can be split again.
@@ -103,9 +106,9 @@ shows what needs attention. It ships as a single ~30 MB container next to Postgr
 | <img src="docs/screenshots/dns.png" alt="DNS inventory with resolution and service checks, linked to applications, assets and subnets"> | <img src="docs/screenshots/vulnerabilities.png" alt="Vulnerabilities from Wazuh and the Trivy Operator by severity (dark mode)"> |
 | **DNS inventory** – resolution, service and certificate checks | **Vulnerabilities** – CVEs from Wazuh and Trivy (dark mode) |
 | <img src="docs/screenshots/monitoring.png" alt="Monitoring and security tab of an asset: Checkmk services and open problems, Wazuh agent, CVEs and CIS hardening score, Proxmox state"> | <img src="docs/screenshots/sources.png" alt="Data sources: Checkmk, Pi-hole, Proxmox VE, Rancher, Wazuh and VMware vCenter (dark mode)"> |
-| **Monitoring & security** – Checkmk, Wazuh and hypervisor status per asset | **Data sources** – read-only connectors, synced on a schedule (dark mode) |
-| <img src="docs/screenshots/heatmap.png" alt="Heatmap of subnets per site, coloured by health"> | |
-| **Heatmap** – health, utilisation, CVEs and coverage per subnet | |
+| **Monitoring & security** – Checkmk, Wazuh and hypervisor status per asset | **Data sources** – API connectors and agent sources (dark mode) |
+| <img src="docs/screenshots/heatmap.png" alt="Heatmap of subnets per site, coloured by health"> | <img src="docs/screenshots/agents.png" alt="Agents page: remote collectors with status, host, version and architecture"> |
+| **Heatmap** – health, utilisation, CVEs and coverage per subnet | **Agents** – remote collectors for network scan and SNMP |
 
 All screenshots show the fictional demo environment – see [Try it with demo data](#try-it-with-demo-data).
 
@@ -146,7 +149,7 @@ and `NV_TRUSTED_PROXIES`. Release images are published to `ghcr.io/horizon-labs-
 ### Try it with demo data
 
 `cmd/netventory-demo` fills an empty database with a fictional company (three sites, ~120 assets, Proxmox, vCenter,
-Rancher, Checkmk, Wazuh and Pi-hole data, CVEs and DNS checks). It runs as a separate stack on port 8090:
+Rancher, Checkmk, Wazuh and Pi-hole data, agents with network scan and SNMP results, CVEs and DNS checks). It runs as a separate stack on port 8090:
 
 ```bash
 cd deploy && ./gen-secrets.sh   # once
@@ -218,6 +221,8 @@ Security is a design goal, not an afterthought:
   account lockout; secrets are read from files (`*_FILE`, Docker/Kubernetes secrets).
 - Supply chain: few, pinned dependencies, daily `govulncheck`, `pnpm audit` and Trivy scans,
   SBOM, SLSA provenance and a keyless **cosign** signature on every release image.
+- Agents use their own hashed `nva_` tokens that only work on the agent API, see only their own data sources and
+  never open a port; uploads are size-limited. See [docs/agents.md](docs/agents.md#security).
 
 Read more in [docs/security.md](docs/security.md). Please report vulnerabilities privately – see [SECURITY.md](SECURITY.md).
 
@@ -241,7 +246,13 @@ relations – and adds automatic discovery from the tools you already use. It do
 DCIM depth.
 
 **Does Netventory change anything in my systems?**
-No. All connectors only read. Netventory never writes to Proxmox, vCenter, Checkmk, Wazuh, Rancher or Pi-hole.
+No. All connectors only read. Netventory never writes to Proxmox, vCenter, Checkmk, Wazuh, Rancher or Pi-hole, and SNMP is
+only used for GET/GETNEXT/GETBULK. Note that a **network scan** actively sends ICMP echo requests and TCP connection
+attempts to the configured ranges – tell your security team before the first scan, as an IDS may flag it.
+
+**Can Netventory scan my network?**
+Yes, through an [agent](docs/agents.md) running in that network. You choose the ranges (or IPAM subnets, at most /16 per
+target), ports and rate in Netventory; the agent only scans what is configured there. No scan runs without an agent.
 
 **Does it need internet access or send telemetry?**
 No telemetry. It only connects to the data sources and identity provider you configure.

@@ -78,6 +78,10 @@ All SNMP access is read-only; use a read-only community or view.
   it loads its configuration and are only kept in its memory – use HTTPS for `NV_URL`.
 - Uploads are limited (32 MiB after decompression, 100 000 records per upload); scan ranges are limited per target.
 - An agent that still has data sources cannot be deleted; delete or move its sources first.
+- Results are reconciled like those of any other source: a record with a matching serial number or MAC is merged into
+  the existing asset. Run agents on hosts you trust and rotate the token if such a host is compromised.
+- A network scan actively sends ICMP echo requests and TCP connection attempts. Agree on the ranges with whoever runs
+  the IDS/firewall before the first scan.
 
 ## Agent API (protocol 1)
 

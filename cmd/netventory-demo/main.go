@@ -2,7 +2,8 @@
 // realistic, fictional environment for demos and screenshots.
 //
 // It registers in-process fake connectors (Proxmox, vCenter, Rancher,
-// Checkmk, Wazuh, Pi-hole) that return generated data, runs them through the
+// Checkmk, Wazuh, Pi-hole) that return generated data, adds agents whose
+// results go through the agent ingest path, runs them through the
 // real engine (reconcile, merge, status, vulnerabilities, DNS) and adds
 // manually maintained infrastructure (sites, VLANs, prefixes, switches,
 // firewalls, …) via SQL. It is a development tool and not part of the image.
@@ -87,6 +88,11 @@ func run(ctx context.Context) error {
 		if err := eng.RunStatus(ctx, id); err != nil {
 			return fmt.Errorf("status %s: %w", f.name, err)
 		}
+	}
+
+	step("agents")
+	if err := seedAgents(ctx, pool, eng); err != nil {
+		return fmt.Errorf("agents: %w", err)
 	}
 
 	// The engine starts DNS checks in the background after the Pi-hole sync.

@@ -2,7 +2,7 @@ apiVersion: v2
 name: netventory
 description: Netventory – self-hosted IPAM and IT asset management with automatic discovery (app + CloudNativePG database)
 type: application
-version: 0.1.0
+version: 0.1.1
 appVersion: "latest"
 home: https://hlabs.biz/netventory.html
 sources: [https://github.com/Horizon-Labs-hlabs/netventory]
@@ -12,6 +12,8 @@ keywords:
   - cmdb
   - network-inventory
   - dns
+  - snmp
+  - network-scanner
   - vulnerability-management
   - self-hosted
 maintainers:

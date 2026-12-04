@@ -6,12 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.6.0] – 2026-12-04
+
 ### Added
 - Agents: remote collectors ([netventory-agent](https://github.com/Horizon-Labs-hlabs/netventory-agent)) for networks the
   server cannot reach. Agents register with a per-agent token, poll for configuration and jobs and push their results.
 - Agent-backed data sources: *Network scan* (ping, TCP ports, MAC/vendor, reverse DNS; ranges or IPAM subnets) and
   *SNMP* (v2c/v3; switches, firewalls, Synology and QNAP NAS, custom OIDs).
 - *Scan with agent* on subnets, agent management page with one-time token and ready-made `docker run`/Compose snippets.
+- Agent protocol 1, supported by netventory-agent 0.1.0 and later.
 
 ## [0.5.2] – 2026-12-03
 
@@ -98,7 +101,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - First release: IPAM, asset inventory, relations and impact analysis, duplicate detection, dashboard, map, heatmap,
   local and OIDC login, connectors for Proxmox VE, VMware vCenter, Checkmk and Wazuh, Docker Compose and Helm deployment.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.4.0...v0.5.0

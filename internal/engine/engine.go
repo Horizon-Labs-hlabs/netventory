@@ -298,13 +298,17 @@ func (e *Engine) RunInventory(ctx context.Context, id string) (err error) {
 // for one of its sources. runErr is the agent-side error, recorded as a
 // failed run without touching the stored records.
 func (e *Engine) IngestInventory(ctx context.Context, id string, recs []connector.Record, runErr error) (err error) {
+	// The records are already received: finish storing them (and the run
+	// entry) even if the agent's connection drops meanwhile.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Minute)
+	defer cancel()
 	if !e.acquire(id + ":inventory") {
 		return ErrRunning
 	}
 	defer e.release(id + ":inventory")
 	runID := e.startRun(ctx, id, "inventory")
 	stats := &runStats{}
-	defer func() { e.finishRun(ctx, runID, id, "inventory", stats, err) }()
+	defer func() { e.finishRun(context.WithoutCancel(ctx), runID, id, "inventory", stats, err) }()
 	if runErr != nil {
 		return runErr
 	}
@@ -716,13 +720,15 @@ func (e *Engine) RunStatus(ctx context.Context, id string) (err error) {
 
 // IngestStatus stores health information an agent pushed for one of its sources.
 func (e *Engine) IngestStatus(ctx context.Context, id string, sts []connector.Status, runErr error) (err error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancel()
 	if !e.acquire(id + ":status") {
 		return ErrRunning
 	}
 	defer e.release(id + ":status")
 	runID := e.startRun(ctx, id, "status")
 	stats := map[string]int{}
-	defer func() { e.finishRun(ctx, runID, id, "status", stats, err) }()
+	defer func() { e.finishRun(context.WithoutCancel(ctx), runID, id, "status", stats, err) }()
 	if runErr != nil {
 		return runErr
 	}

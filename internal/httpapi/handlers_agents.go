@@ -516,6 +516,51 @@ func (s *Server) resolveScanTargets(ctx context.Context, opts map[string]string)
 	return out, nil
 }
 
+// checkAgentSource runs the checks of an agent source that need the database:
+// the agent must exist, and IPAM subnets picked for a scan must exist and be
+// within the per-target size limit (resolveScanTargets would skip them).
+func (s *Server) checkAgentSource(ctx context.Context, in *connectorInput) error {
+	var exists bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM agents WHERE id=$1)`, in.AgentID).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return errBad("agent_not_found", "agent not found")
+	}
+	if in.Kind != "agent_netscan" {
+		return nil
+	}
+	ids := splitList(in.Options["prefix_ids"])
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT id::text, cidr::text FROM prefixes WHERE id::text = ANY($1)`, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	found := map[string]bool{}
+	for rows.Next() {
+		var id, cidr string
+		if err := rows.Scan(&id, &cidr); err != nil {
+			return err
+		}
+		if _, err := parseTarget(cidr); err != nil {
+			return errBad("prefix_too_large", "subnet "+err.Error())
+		}
+		found[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if !found[strings.ToLower(id)] {
+			return errBad("prefix_not_found", "subnet not found: "+id)
+		}
+	}
+	return nil
+}
+
 // GET /api/agent/v1/config
 func (s *Server) agentGetConfig(w http.ResponseWriter, r *http.Request) error {
 	cfg, err := s.buildAgentConfig(r.Context(), agentFrom(r).ID)

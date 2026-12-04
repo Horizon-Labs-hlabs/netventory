@@ -182,6 +182,11 @@ func (s *Server) saveConnector(w http.ResponseWriter, r *http.Request) error {
 	if err := in.validate(); err != nil {
 		return err
 	}
+	if engine.IsAgentKind(in.Kind) {
+		if err := s.checkAgentSource(ctx, &in); err != nil {
+			return err
+		}
+	}
 	cfg, _ := json.Marshal(engine.ConnectorConfig{VerifyTLS: in.VerifyTLS, CAPEM: in.CAPEM, Options: in.Options})
 	tx, err := s.db.Begin(ctx)
 	if err != nil {

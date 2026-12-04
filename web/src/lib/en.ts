@@ -162,7 +162,7 @@ const en: Dict = {
     capabilities: "Capabilities", caps: { netscan: "Network scan", snmp: "SNMP", vulnscan: "Vulnerability scan" },
     noneCapable: "No agent can run this source. A vulnerability scan needs a netventory-vulnscan, network scan and SNMP a netventory-agent.",
     imageAgent: "Inventory agent (netventory-agent)", imageScanner: "Vulnerability scanner (netventory-vulnscan)",
-    scannerHint: "NV_SCAN_ALLOW is mandatory: enter the networks the scanner may check (comma-separated CIDRs). The scanner refuses everything outside – even if Netventory asks for more. The placeholder 192.0.2.0/24 (documentation range) scans nothing – replace it. No host network, no capabilities; seccomp.json comes from the netventory-vulnscan repository.",
+    scannerHint: "NV_SCAN_ALLOW is mandatory: enter the networks the scanner may check (comma-separated CIDRs). The scanner refuses everything outside – even if Netventory asks for more. The placeholder 192.0.2.0/24 (documentation range) scans nothing – replace it. No host network, no capabilities; the scanner installs its own seccomp filter at start and refuses to run without it.",
   },
   apps: {
     kicker: "Business applications", title: "Applications", new: "New application", search: "Name, environment, URL …", withVulns: "With vulnerabilities",

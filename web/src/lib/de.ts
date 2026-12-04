@@ -165,7 +165,7 @@ const de = {
     capabilities: "Fähigkeiten", caps: { netscan: "Netzwerkscan", snmp: "SNMP", vulnscan: "Schwachstellen-Scan" },
     noneCapable: "Kein Agent kann diese Quelle ausführen. Ein Schwachstellen-Scan braucht einen netventory-vulnscan, Netzwerkscan und SNMP einen netventory-agent.",
     imageAgent: "Inventar-Agent (netventory-agent)", imageScanner: "Schwachstellen-Scanner (netventory-vulnscan)",
-    scannerHint: "NV_SCAN_ALLOW ist Pflicht: Trage die Netze ein, die der Scanner prüfen darf (kommagetrennte CIDRs). Der Scanner verweigert alles außerhalb – auch wenn Netventory mehr anfordert. Der Platzhalter 192.0.2.0/24 (Dokumentationsnetz) scannt nichts – ersetze ihn. Kein Host-Netzwerk, keine Capabilities; seccomp.json stammt aus dem netventory-vulnscan-Repository.",
+    scannerHint: "NV_SCAN_ALLOW ist Pflicht: Trage die Netze ein, die der Scanner prüfen darf (kommagetrennte CIDRs). Der Scanner verweigert alles außerhalb – auch wenn Netventory mehr anfordert. Der Platzhalter 192.0.2.0/24 (Dokumentationsnetz) scannt nichts – ersetze ihn. Kein Host-Netzwerk, keine Capabilities; der Scanner setzt beim Start einen eigenen seccomp-Filter und startet ohne ihn nicht.",
   },
   apps: {
     kicker: "Business-Applikationen", title: "Applikationen", new: "Neue Applikation", search: "Name, Umgebung, URL …", withVulns: "Mit Schwachstellen",

@@ -113,7 +113,6 @@ dialog for the matching snippet:
 docker run -d --name netventory-vulnscan --restart unless-stopped \
   --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true \
-  --security-opt seccomp=seccomp.json \
   --tmpfs /tmp:size=64m,noexec,nosuid,nodev \
   --pids-limit 256 --memory 512m \
   -e NV_URL=https://netventory.example.com \
@@ -122,8 +121,9 @@ docker run -d --name netventory-vulnscan --restart unless-stopped \
   ghcr.io/horizon-labs-hlabs/netventory-vulnscan:latest
 ```
 
-No host network and no capabilities are needed: the scanner only opens outgoing TCP connections. `seccomp.json` is the
-profile shipped in the netventory-vulnscan repository.
+No host network and no capabilities are needed: the scanner only opens outgoing TCP connections. No seccomp profile
+file is needed either: on top of Docker's default profile, the scanner installs its own seccomp filter in-process at
+start (no `execve`, `ptrace`, namespaces, `bpf`, `io_uring` and more) and refuses to start if it cannot.
 
 Start the scanner before you add its source: an agent that has not registered yet counts as a netventory-agent and is
 not offered for *Vulnerability scan (agent)*. The scanner registers with `capabilities: ["vulnscan"]`. Netventory only lets it run *Vulnerability scan (agent)*

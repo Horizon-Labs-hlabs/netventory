@@ -41,7 +41,7 @@
 ## Vulnerability scanner (netventory-vulnscan)
 - The scan boundary is `NV_SCAN_ALLOW` on the scanner host: a mandatory CIDR list the scanner enforces itself (also after DNS and on redirects). Netventory cannot change or widen it; its own scope only narrows the scan further.
 - Netventory only hands out known assets of the source's scope (`scan_targets`), template tags/IDs (validated `[a-z0-9_-]`, max. 50), a minimum severity and a rate (1–500/s). It cannot send templates, code or commands; the scanner only runs the signed templates baked into its image, without code/JavaScript/headless templates and without out-of-band callbacks.
-- Scanner sources hold no credentials. The scanner container needs no host network and no capabilities (`--cap-drop ALL`, read-only, `no-new-privileges`, seccomp profile, `noexec` tmpfs, PID and memory limits).
+- Scanner sources hold no credentials. The scanner container needs no host network and no capabilities (`--cap-drop ALL`, read-only, `no-new-privileges`, `noexec` tmpfs, PID and memory limits); on top of Docker's default seccomp profile the scanner installs its own in-process seccomp filter at start (no `execve`, `ptrace`, namespaces, `bpf`, `io_uring`) and refuses to start without it.
 - Scanner results can only replace findings of assets that exist and lie in the source's scope; they never create, link, move or describe assets (no reconcile, no field values, no duplicate detection).
 - The server side adds no dependencies.
 

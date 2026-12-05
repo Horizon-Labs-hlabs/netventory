@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, CheckCircle2, Pencil, PlugZap, RefreshCw, Search, Trash2, XCircle } from "lucide-react";
-import { del, get, post, type AgentJob, type Connector, type SourceRecord } from "../lib/api";
+import { del, get, isAgentKind, post, type AgentJob, type Connector, type SourceRecord } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import i18n from "../lib/i18n";
 import { ago, errMsg, fmtDate } from "../lib/util";
@@ -95,13 +95,14 @@ export function SourceDetailPage() {
       <div className="mb-5 grid gap-5 lg:grid-cols-[1fr_2fr]">
         <Card title={t("common.details")}>
           <dl className="m-0">
-            {c.agent_id ? (
-              <KV label={t("agents.agent")}>
+            {c.agent_id && (
+              <KV label={isAgentKind(c.kind) ? t("agents.agent") : t("sources.fetchedBy")}>
                 <Link to="/agents" className="inline-flex items-center gap-1.5 hover:text-brand">
                   <span className={"h-2 w-2 rounded-full " + (c.agent_online ? "bg-brand" : "bg-crit")} />{c.agent_name} · {c.agent_online ? t("agents.online") : t("agents.offline")}
                 </Link>
               </KV>
-            ) : <>
+            )}
+            {!isAgentKind(c.kind) && <>
               <KV label={t("sources.url")} mono>{c.base_url}</KV>
               <KV label={t("sources.verifyTLS")}>{c.config.verify_tls ? t("common.yes") : <span className="text-warn">{t("common.no")}</span>}</KV>
             </>}

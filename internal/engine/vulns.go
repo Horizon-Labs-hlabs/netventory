@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"netventory/internal/connector"
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 )
 
 const maxVulns = 500_000

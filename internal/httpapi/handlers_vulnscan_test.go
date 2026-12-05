@@ -17,6 +17,10 @@ func TestParseCapabilities(t *testing.T) {
 	if err != nil || !slices.Equal(got, []string{"vulnscan"}) {
 		t.Fatalf("vulnscan: %v, %v", got, err)
 	}
+	got, err = parseCapabilities(&[]string{"snmp", "http", "netscan"})
+	if err != nil || !slices.Equal(got, []string{"http", "netscan", "snmp"}) {
+		t.Fatalf("http: %v, %v", got, err)
+	}
 	got, err = parseCapabilities(&[]string{"snmp", "netscan"})
 	if err != nil || !slices.Equal(got, []string{"netscan", "snmp"}) {
 		t.Fatalf("sorted: %v, %v", got, err)
@@ -44,6 +48,11 @@ func TestAgentSupportsKind(t *testing.T) {
 		{[]string{"netscan", "vulnscan"}, "agent_netscan", false},
 		{[]string{"netscan", "vulnscan"}, "agent_vulnscan", true},
 		{[]string{"snmp"}, "agent_netscan", false},
+		// HTTP sources need the http capability (netventory-agent >= 0.2.0).
+		{[]string{"netscan", "snmp"}, "proxmox", false},
+		{[]string{"http", "netscan", "snmp"}, "proxmox", true},
+		{[]string{"http", "netscan", "snmp"}, "wazuh", true},
+		{[]string{"http", "vulnscan"}, "pihole", false},
 	}
 	for _, c := range cases {
 		if err := agentSupportsKind(c.caps, c.kind); (err == nil) != c.ok {
@@ -125,7 +134,7 @@ func TestDecodeVulnsResult(t *testing.T) {
 	if err := decodeAgent(r, 1<<20, &in); err != nil {
 		t.Fatal(err)
 	}
-	if in.Type != "vulns" || len(in.Scanned) != 2 || len(in.Vulns) != 1 || in.Vulns[0].TemplateID != "CVE-2024-1234" || in.Vulns[0].Target != "10.0.0.5:443" {
+	if in.Type != "vulns" || len(in.Scanned) != 2 || len(in.vulns()) != 1 || in.vulns()[0].TemplateID != "CVE-2024-1234" || in.vulns()[0].Target != "10.0.0.5:443" {
 		t.Fatalf("decoded %+v", in)
 	}
 }

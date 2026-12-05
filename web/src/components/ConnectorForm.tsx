@@ -53,7 +53,7 @@ export function ConnectorForm({ open, onClose, connector, onSaved, preset }: { o
   const [kind, setKindRaw] = useState(connector?.kind ?? preset?.kind ?? "proxmox");
   const agentKind = isAgentKind(kind);
   const vulnscan = kind === VULNSCAN;
-  const agents = useQuery({ queryKey: ["agents"], queryFn: () => get<Agent[]>("/agents"), enabled: open && agentKind });
+  const agents = useQuery({ queryKey: ["agents"], queryFn: () => get<Agent[]>("/agents"), enabled: open });
   const prefixes = useQuery({ queryKey: ["prefixes"], queryFn: () => get<Prefix[]>("/prefixes"), enabled: open && (kind === "agent_netscan" || vulnscan) });
   const [f, setF] = useState({
     name: connector?.name ?? preset?.name ?? "", base_url: connector?.base_url ?? "", verify_tls: connector?.config.verify_tls ?? true, ca_pem: connector?.config.ca_pem ?? "",
@@ -74,7 +74,7 @@ export function ConnectorForm({ open, onClose, connector, onSaved, preset }: { o
   const sch = SCHEMA[kind];
   // Only agents that announced the capability for this kind (and the agent already set, so an edit never loses it).
   const capable = agents.data?.filter((a) => agentCanRun(a, kind) || a.id === connector?.agent_id);
-  const agentID = f.agent_id || (capable?.length === 1 ? capable[0].id : "");
+  const agentID = f.agent_id || (agentKind && capable?.length === 1 ? capable[0].id : "");
   const pickedTypes = (opts.asset_types ?? "").split(/[\s,;]+/).filter(Boolean);
   const toggleType = (ty: string) => {
     const next = pickedTypes.includes(ty) ? pickedTypes.filter((x) => x !== ty) : [...pickedTypes, ty];
@@ -92,7 +92,7 @@ export function ConnectorForm({ open, onClose, connector, onSaved, preset }: { o
   const save = async () => {
     setErr(null); setBusy(true);
     const sec = Object.fromEntries(Object.entries(secret).filter(([, v]) => v !== ""));
-    const body = { ...f, kind, agent_id: agentKind ? agentID : "", base_url: agentKind ? "" : f.base_url,
+    const body = { ...f, kind, agent_id: agentID, base_url: agentKind ? "" : f.base_url,
       options: Object.fromEntries(Object.entries(opts).filter(([k, v]) => sch.options.includes(k) && v !== "")), secret: sec,
       inventory_interval: Number(f.inventory_interval), status_interval: Number(f.status_interval) };
     try {
@@ -128,7 +128,15 @@ export function ConnectorForm({ open, onClose, connector, onSaved, preset }: { o
                 {capable?.map((a) => <option key={a.id} value={a.id}>{a.name}{a.online ? "" : ` (${t("agents.offline")})`}</option>)}
               </select>
             </Field>
-          ) : <Field label={t("sources.url")}><input className="input font-mono" placeholder={URL_EXAMPLE[kind] ?? "https://"} value={f.base_url} onChange={(e) => setF({ ...f, base_url: e.target.value })} /></Field>}
+          ) : <>
+            <Field label={t("sources.url")}><input className="input font-mono" placeholder={URL_EXAMPLE[kind] ?? "https://"} value={f.base_url} onChange={(e) => setF({ ...f, base_url: e.target.value })} /></Field>
+            <Field label={t("sources.fetchedBy")} hint={agentID ? t("sources.fetchedByAgentHint") : capable?.length === 0 ? t("sources.fetchedByNoAgent") : undefined}>
+              <select className="input" value={agentID} onChange={(e) => setF({ ...f, agent_id: e.target.value })}>
+                <option value="">{t("sources.fetchedByServer")}</option>
+                {capable?.map((a) => <option key={a.id} value={a.id}>{t("sources.fetchedByAgent", { name: a.name })}{a.online ? "" : ` (${t("agents.offline")})`}</option>)}
+              </select>
+            </Field>
+          </>}
           {visibleSecrets.map((k) => (
             <Field key={k} label={t(`sources.secret.${k}`)} hint={connector?.has_secret ? t("sources.secretSet") : undefined}>
               {k === "v3_auth_proto" || k === "v3_priv_proto" ? (

@@ -133,6 +133,11 @@ type Config struct {
 	CAPEM     string
 	Options   map[string]string
 	Secret    map[string]string
+	// DialContext, if set, replaces the dialer of every HTTP connection
+	// (netventory-agent uses it to enforce NV_HTTP_ALLOW after DNS
+	// resolution). Proxies from the environment are then not used, so no
+	// connection can bypass it.
+	DialContext func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 type Factory func(Config) (Connector, error)
@@ -140,6 +145,12 @@ type Factory func(Config) (Connector, error)
 var registry = map[string]Factory{}
 
 func Register(kind string, f Factory) { registry[kind] = f }
+
+// Registered reports whether a connector of this kind is registered.
+func Registered(kind string) bool {
+	_, ok := registry[kind]
+	return ok
+}
 
 func New(kind string, cfg Config) (Connector, error) {
 	f, ok := registry[kind]
@@ -174,9 +185,14 @@ func HTTPClient(cfg Config) (*http.Client, error) {
 	if !cfg.VerifyTLS {
 		tc.InsecureSkipVerify = true //nolint:gosec // explicit, per-connector admin opt-out, shown as warning in UI
 	}
+	dial := (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	proxy := http.ProxyFromEnvironment
+	if cfg.DialContext != nil {
+		dial, proxy = cfg.DialContext, nil
+	}
 	tr := &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		Proxy:                 proxy,
+		DialContext:           dial,
 		TLSClientConfig:       tc,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ResponseHeaderTimeout: 60 * time.Second,

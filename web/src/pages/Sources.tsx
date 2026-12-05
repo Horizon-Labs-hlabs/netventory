@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Loader2, Plus, PlugZap, RefreshCw } from "lucide-react";
-import { get, post, type Connector } from "../lib/api";
+import { get, isAgentKind, post, type Connector } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ago, cx, errMsg } from "../lib/util";
 import { ConnectorForm } from "../components/ConnectorForm";
@@ -33,11 +33,12 @@ export function SourcesPage() {
                 <div className="min-w-0 flex-1">
                   <SourceChip kind={c.kind} full />
                   <Link to={`/sources/${c.id}`} className="mt-2 block truncate font-head text-[16px] font-bold hover:text-brand">{c.name}</Link>
-                  {c.agent_id ? (
+                  {!isAgentKind(c.kind) && <div className="truncate font-mono text-[11.5px] text-fg-soft">{c.base_url}</div>}
+                  {c.agent_id && (
                     <Link to="/agents" className="flex items-center gap-1.5 truncate text-[11.5px] text-fg-soft hover:text-brand">
                       <span className={cx("h-1.5 w-1.5 rounded-full", c.agent_online ? "bg-brand" : "bg-crit")} />{t("agents.via", { name: c.agent_name })}
                     </Link>
-                  ) : <div className="truncate font-mono text-[11.5px] text-fg-soft">{c.base_url}</div>}
+                  )}
                 </div>
                 {c.running ? <Loader2 size={18} className="animate-spin text-brand" /> : c.last_error ? <AlertTriangle size={18} className="text-crit" /> : null}
               </div>

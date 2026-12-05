@@ -36,7 +36,7 @@ docker run --rm -v "$PWD":/src -w /src golangci/golangci-lint:latest \
 | `internal/httpapi` | router, middleware, REST handlers |
 | `internal/engine` | connector runs, reconciliation, DNS checks, scheduler |
 | `internal/reconcile` | identity matching and duplicate detection (pure functions) |
-| `internal/connector/*` | one package per data source |
+| `connector/*` | one package per data source; a separate, dependency-free Go module shared with netventory-agent (`cd connector && go test ./...`) |
 | `internal/ipam`, `internal/dnscheck` | IP and DNS logic (pure, well tested) |
 | `internal/db/migrations` | SQL migrations, embedded and applied on start |
 | `web/` | React single-page app, embedded into the binary |

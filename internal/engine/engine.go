@@ -17,8 +17,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
+	// Every HTTP connector, for the server and for IsHTTPKind.
+	_ "github.com/Horizon-Labs-hlabs/netventory/connector/all"
 	"netventory/internal/audit"
-	"netventory/internal/connector"
 	"netventory/internal/reconcile"
 	"netventory/internal/secretbox"
 )
@@ -48,17 +50,31 @@ type connRow struct {
 	Secret                  []byte
 	InvInterval, StInterval int
 	LastInv, LastStatus     *time.Time
+	AgentID                 *string
 }
 
 // IsAgentKind reports whether a source kind is collected by a netventory-agent
 // (pushed results) instead of being pulled by the server.
 func IsAgentKind(kind string) bool { return strings.HasPrefix(kind, "agent_") }
 
+// IsHTTPKind reports whether a source kind is an HTTP connector. Those are
+// fetched by the server, or by a netventory-agent when the source has one.
+func IsHTTPKind(kind string) bool { return !IsAgentKind(kind) && connector.Registered(kind) }
+
+// AgentCapability is the capability an agent needs to run a source kind
+// (SQL: agent_capability).
+func AgentCapability(kind string) string {
+	if IsAgentKind(kind) {
+		return strings.TrimPrefix(kind, "agent_")
+	}
+	return "http"
+}
+
 func (e *Engine) loadRow(ctx context.Context, id string) (*connRow, error) {
 	var c connRow
 	var cfg []byte
-	err := e.db.QueryRow(ctx, `SELECT id::text, name, kind, base_url, config, secret, inventory_interval, status_interval, last_inventory_at, last_status_at
-		FROM connectors WHERE id=$1`, id).Scan(&c.ID, &c.Name, &c.Kind, &c.BaseURL, &cfg, &c.Secret, &c.InvInterval, &c.StInterval, &c.LastInv, &c.LastStatus)
+	err := e.db.QueryRow(ctx, `SELECT id::text, name, kind, base_url, config, secret, inventory_interval, status_interval, last_inventory_at, last_status_at, agent_id::text
+		FROM connectors WHERE id=$1`, id).Scan(&c.ID, &c.Name, &c.Kind, &c.BaseURL, &cfg, &c.Secret, &c.InvInterval, &c.StInterval, &c.LastInv, &c.LastStatus, &c.AgentID)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +105,7 @@ func (e *Engine) load(ctx context.Context, id string) (*connRow, connector.Conne
 	if err != nil {
 		return nil, nil, err
 	}
-	if IsAgentKind(c.Kind) {
+	if IsAgentKind(c.Kind) || c.AgentID != nil {
 		return nil, nil, errors.New("this source is collected by an agent")
 	}
 	secret, err := e.OpenSecret(c.ID, c.Secret)
@@ -273,17 +289,29 @@ func (e *Engine) RunInventory(ctx context.Context, id string) (err error) {
 	if err := e.ingestInventory(ctx, c, recs, stats); err != nil {
 		return err
 	}
-	if ds, ok := conn.(connector.DNSSource); ok {
-		n, derr := e.syncDNS(cctx, id, ds)
+	ds, _ := conn.(connector.DNSSource)
+	vs, _ := conn.(connector.VulnSource)
+	if err := e.syncExtras(ctx, cctx, c, ds, vs, stats); err != nil {
+		return err
+	}
+	e.afterInventory(ctx, c, stats)
+	return nil
+}
+
+// syncExtras stores the DNS records and vulnerabilities a source provides
+// besides its inventory. ds or vs is nil when the source has none.
+func (e *Engine) syncExtras(ctx, cctx context.Context, c *connRow, ds connector.DNSSource, vs connector.VulnSource, stats *runStats) error {
+	if ds != nil {
+		n, derr := e.syncDNS(cctx, c.ID, ds)
 		if derr != nil {
 			slog.Warn("dns sync failed", "connector", c.Name, "err", derr)
 			return derr
 		}
 		stats.DNS = &n
-		go func() { _ = e.RunDNSChecks(ctx, true) }()
+		go func() { _ = e.RunDNSChecks(context.WithoutCancel(ctx), true) }()
 	}
-	if vs, ok := conn.(connector.VulnSource); ok {
-		n, verr := e.syncVulns(cctx, id, vs)
+	if vs != nil {
+		n, verr := e.syncVulns(cctx, c.ID, vs)
 		switch {
 		case errors.Is(verr, connector.ErrNotConfigured):
 		case verr != nil:
@@ -293,14 +321,48 @@ func (e *Engine) RunInventory(ctx context.Context, id string) (err error) {
 			stats.Vulns = &n
 		}
 	}
-	e.afterInventory(ctx, c, stats)
 	return nil
+}
+
+// InventoryExtras are the DNS records and vulnerabilities an agent collected
+// together with the inventory of an HTTP source. nil means the source does
+// not provide them (or is not set up for them): stored ones are kept.
+type InventoryExtras struct {
+	DNS        *[]connector.DNSRecord
+	Vulns      *[]connector.Vuln
+	VulnsError string
+}
+
+type dnsList []connector.DNSRecord
+
+func (l dnsList) DNSRecords(context.Context) ([]connector.DNSRecord, error) { return l, nil }
+
+type vulnList struct {
+	list []connector.Vuln
+	err  error
+}
+
+func (l vulnList) Vulnerabilities(context.Context) ([]connector.Vuln, error) { return l.list, l.err }
+
+func (x InventoryExtras) sources() (connector.DNSSource, connector.VulnSource) {
+	var ds connector.DNSSource
+	var vs connector.VulnSource
+	if x.DNS != nil {
+		ds = dnsList(*x.DNS)
+	}
+	switch {
+	case x.VulnsError != "":
+		vs = vulnList{err: errors.New("agent: " + truncate(x.VulnsError, 280))}
+	case x.Vulns != nil:
+		vs = vulnList{list: *x.Vulns}
+	}
+	return ds, vs
 }
 
 // IngestInventory stores an inventory that an agent collected and pushed
 // for one of its sources. runErr is the agent-side error, recorded as a
 // failed run without touching the stored records.
-func (e *Engine) IngestInventory(ctx context.Context, id string, recs []connector.Record, runErr error) (err error) {
+func (e *Engine) IngestInventory(ctx context.Context, id string, recs []connector.Record, runErr error, extras ...InventoryExtras) (err error) {
 	// The records are already received: finish storing them (and the run
 	// entry) even if the agent's connection drops meanwhile.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Minute)
@@ -321,6 +383,12 @@ func (e *Engine) IngestInventory(ctx context.Context, id string, recs []connecto
 	}
 	if err := e.ingestInventory(ctx, c, recs, stats); err != nil {
 		return err
+	}
+	for _, x := range extras {
+		ds, vs := x.sources()
+		if err := e.syncExtras(ctx, ctx, c, ds, vs, stats); err != nil {
+			return err
+		}
 	}
 	e.afterInventory(ctx, c, stats)
 	return nil

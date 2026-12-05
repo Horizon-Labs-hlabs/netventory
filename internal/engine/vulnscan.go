@@ -15,8 +15,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 	"netventory/internal/audit"
-	"netventory/internal/connector"
 )
 
 // KindVulnscan is the source kind of the network vulnerability scanner

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 	"netventory/internal/audit"
-	"netventory/internal/connector"
 	"netventory/internal/engine"
 )
 
@@ -111,7 +111,9 @@ type connectorInput struct {
 	Enabled           bool              `json:"enabled"`
 	InventoryInterval int               `json:"inventory_interval"`
 	StatusInterval    int               `json:"status_interval"`
-	AgentID           string            `json:"agent_id"` // agent kinds only
+	// Required for agent_* kinds; optional for HTTP kinds (empty: the server
+	// fetches the source itself).
+	AgentID string `json:"agent_id"`
 }
 
 func (in *connectorInput) validate() error {
@@ -131,7 +133,10 @@ func (in *connectorInput) validate() error {
 			return err
 		}
 	} else {
-		in.AgentID = ""
+		in.AgentID = strings.TrimSpace(in.AgentID)
+		if in.AgentID != "" && !uuidRe.MatchString(in.AgentID) {
+			return errBad("invalid_agent", "invalid agent")
+		}
 		if _, err := connector.ParseBaseURL(in.BaseURL); err != nil {
 			return errBad("invalid_url", err.Error())
 		}
@@ -184,7 +189,7 @@ func (s *Server) saveConnector(w http.ResponseWriter, r *http.Request) error {
 	if err := in.validate(); err != nil {
 		return err
 	}
-	if engine.IsAgentKind(in.Kind) {
+	if in.AgentID != "" {
 		if err := s.checkAgentSource(ctx, &in); err != nil {
 			return err
 		}
@@ -201,9 +206,17 @@ func (s *Server) saveConnector(w http.ResponseWriter, r *http.Request) error {
 			in.Name, in.Kind, in.BaseURL, cfg, in.Enabled, in.InventoryInterval, in.StatusInterval, nullable(&in.AgentID)).Scan(&id); err != nil {
 			return err
 		}
-	} else if _, err := tx.Exec(ctx, `UPDATE connectors SET name=$2, base_url=$3, config=$4, enabled=$5, inventory_interval=$6, status_interval=$7, agent_id=$8, updated_at=now() WHERE id=$1`,
-		id, in.Name, in.BaseURL, cfg, in.Enabled, in.InventoryInterval, in.StatusInterval, nullable(&in.AgentID)); err != nil {
-		return err
+	} else {
+		if _, err := tx.Exec(ctx, `UPDATE connectors SET name=$2, base_url=$3, config=$4, enabled=$5, inventory_interval=$6, status_interval=$7, agent_id=$8, updated_at=now() WHERE id=$1`,
+			id, in.Name, in.BaseURL, cfg, in.Enabled, in.InventoryInterval, in.StatusInterval, nullable(&in.AgentID)); err != nil {
+			return err
+		}
+		// Open jobs of a previous assignment (another agent, or now the
+		// server) are void: the old agent must not report for it any more.
+		if _, err := tx.Exec(ctx, `UPDATE agent_jobs SET state='failed', error='the source was moved to another collector', finished_at=now()
+			WHERE connector_id=$1 AND state IN ('pending','running') AND agent_id IS DISTINCT FROM $2::uuid`, id, nullable(&in.AgentID)); err != nil {
+			return err
+		}
 	}
 	if len(in.Secret) > 0 {
 		cur := map[string]string{}

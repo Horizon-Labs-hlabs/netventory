@@ -20,9 +20,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 	"netventory/internal/audit"
 	"netventory/internal/auth"
-	"netventory/internal/connector"
 	"netventory/internal/engine"
 )
 
@@ -33,17 +33,23 @@ const AgentTokenPrefix = "nva_"
 const AgentProtocol = 1
 
 const (
-	agentMaxBody      = 1 << 20
-	agentMaxResults   = 32 << 20 // decompressed size of one result upload
-	agentMaxRecords   = 100_000
-	agentJobStaleness = 30 * time.Minute
+	agentMaxBody    = 1 << 20
+	agentMaxResults = 32 << 20 // decompressed size of one result upload
+	agentMaxRecords = 100_000
+	// HTTP sources upload more: a Wazuh inventory carries every CVE of
+	// every host.
+	agentMaxHTTPResults = 128 << 20
+	agentMaxHTTPVulns   = 200_000
+	agentJobStaleness   = 30 * time.Minute
 	// A vulnerability scan may run for hours once the agent picked it up.
 	agentScanStaleness = 24 * time.Hour
 )
 
-// agentCapabilities are the collectors an agent may announce on register;
-// each one runs the source kind agent_<capability>.
-var agentCapabilities = []string{"netscan", "snmp", "vulnscan"}
+// agentCapabilities are the collectors an agent may announce on register:
+// netscan, snmp and vulnscan run the source kind agent_<capability>, http
+// runs the HTTP sources (Proxmox, vCenter, Checkmk, Wazuh, Rancher, Pi-hole)
+// assigned to the agent.
+var agentCapabilities = []string{"netscan", "snmp", "http", "vulnscan"}
 
 // defaultAgentCapabilities is assumed for agents that announce none
 // (netventory-agent before capabilities existed).
@@ -75,9 +81,13 @@ func parseCapabilities(in *[]string) ([]string, error) {
 // source of the kind. A vulnerability scanner never runs inventory sources:
 // it is deployed with a different trust model (see docs/agents.md).
 func agentSupportsKind(caps []string, kind string) error {
-	need := strings.TrimPrefix(kind, "agent_")
+	need := engine.AgentCapability(kind)
 	if !slices.Contains(caps, need) {
-		return errBad("agent_capability", "this agent cannot run "+need+" sources (capabilities: "+strings.Join(caps, ", ")+")")
+		msg := "this agent cannot run " + need + " sources (capabilities: " + strings.Join(caps, ", ") + ")"
+		if need == "http" {
+			msg += "; HTTP sources need netventory-agent 0.2.0 or later"
+		}
+		return errBad("agent_capability", msg)
 	}
 	if need != "vulnscan" && slices.Contains(caps, "vulnscan") {
 		return errBad("agent_capability", "a vulnerability scanner agent cannot run "+need+" sources")
@@ -455,7 +465,7 @@ func (s *Server) agentPoll(w http.ResponseWriter, r *http.Request) error {
 	// Only jobs of sources the agent can run (see buildAgentConfig).
 	jobs, err := list[agentJob](ctx, s.db, `UPDATE agent_jobs j SET state='running', picked_at=now()
 		WHERE j.agent_id=$1 AND j.state='pending' AND EXISTS(SELECT 1 FROM connectors c JOIN agents a ON a.id=c.agent_id
-			WHERE c.id=j.connector_id AND substr(c.kind, 7) = ANY(a.capabilities))
+			WHERE c.id=j.connector_id AND agent_capability(c.kind) = ANY(a.capabilities))
 		RETURNING j.id::text, j.connector_id::text, j.type, j.params`, a.ID)
 	if err != nil {
 		return err
@@ -478,6 +488,10 @@ type agentSource struct {
 	Options           map[string]string `json:"options"`
 	Secret            map[string]string `json:"secret"`
 	Targets           []string          `json:"targets,omitempty"`
+	// HTTP sources only: where and how the agent connects.
+	BaseURL   string `json:"base_url,omitempty"`
+	VerifyTLS bool   `json:"verify_tls,omitempty"`
+	CAPEM     string `json:"ca_pem,omitempty"`
 	// agent_vulnscan only: the assets of the scope, resolved server-side.
 	ScanTargets *[]engine.ScanTarget `json:"scan_targets,omitempty"`
 }
@@ -493,9 +507,9 @@ type agentConfig struct {
 // the agent reload. Only sources whose kind the agent announced as
 // capability are included.
 func (s *Server) buildAgentConfig(ctx context.Context, agentID string) (*agentConfig, error) {
-	rows, err := s.db.Query(ctx, `SELECT c.id::text, c.name, c.kind, c.enabled, c.inventory_interval, c.status_interval, c.config, c.secret
+	rows, err := s.db.Query(ctx, `SELECT c.id::text, c.name, c.kind, c.base_url, c.enabled, c.inventory_interval, c.status_interval, c.config, c.secret
 		FROM connectors c JOIN agents a ON a.id=c.agent_id
-		WHERE c.agent_id=$1 AND substr(c.kind, 7) = ANY(a.capabilities) ORDER BY c.id`, agentID)
+		WHERE c.agent_id=$1 AND agent_capability(c.kind) = ANY(a.capabilities) ORDER BY c.id`, agentID)
 	if err != nil {
 		return nil, err
 	}
@@ -507,7 +521,8 @@ func (s *Server) buildAgentConfig(ctx context.Context, agentID string) (*agentCo
 	for rows.Next() {
 		var x raw
 		var cfg []byte
-		if err := rows.Scan(&x.src.ID, &x.src.Name, &x.src.Kind, &x.src.Enabled, &x.src.InventoryInterval, &x.src.StatusInterval, &cfg, &x.sealed); err != nil {
+		var baseURL string
+		if err := rows.Scan(&x.src.ID, &x.src.Name, &x.src.Kind, &baseURL, &x.src.Enabled, &x.src.InventoryInterval, &x.src.StatusInterval, &cfg, &x.sealed); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -517,6 +532,9 @@ func (s *Server) buildAgentConfig(ctx context.Context, agentID string) (*agentCo
 			return nil, err
 		}
 		x.src.Options = cc.Options
+		if engine.IsHTTPKind(x.src.Kind) {
+			x.src.BaseURL, x.src.VerifyTLS, x.src.CAPEM = baseURL, cc.VerifyTLS, cc.CAPEM
+		}
 		if x.src.Options == nil {
 			x.src.Options = map[string]string{}
 		}
@@ -681,8 +699,20 @@ type agentResultInput struct {
 	Statuses   []connector.Status `json:"statuses"`
 	Error      string             `json:"error"`
 	// type "vulns": the assets fully scanned in this run and the findings.
-	Scanned []string         `json:"scanned"`
-	Vulns   []connector.Vuln `json:"vulns"`
+	// HTTP sources also send vulns (and dns) with an inventory; null means
+	// the source does not provide them or is not set up for them, so the
+	// stored ones are kept.
+	Scanned    []string               `json:"scanned"`
+	Vulns      *[]connector.Vuln      `json:"vulns"`
+	VulnsError string                 `json:"vulns_error"`
+	DNS        *[]connector.DNSRecord `json:"dns"`
+}
+
+func (in *agentResultInput) vulns() []connector.Vuln {
+	if in.Vulns == nil {
+		return nil
+	}
+	return *in.Vulns
 }
 
 // POST /api/agent/v1/results/{id} – inventory or status of one source.
@@ -693,7 +723,7 @@ func (s *Server) agentResults(w http.ResponseWriter, r *http.Request) error {
 	var enabled bool
 	var kind string
 	err := s.db.QueryRow(ctx, `SELECT c.enabled, c.kind FROM connectors c JOIN agents a ON a.id=c.agent_id
-		WHERE c.id=$1 AND c.agent_id=$2 AND substr(c.kind, 7) = ANY(a.capabilities)`, id, a.ID).Scan(&enabled, &kind)
+		WHERE c.id=$1 AND c.agent_id=$2 AND agent_capability(c.kind) = ANY(a.capabilities)`, id, a.ID).Scan(&enabled, &kind)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errNotFound() // also for sources of other agents or kinds it cannot run: no oracle
 	}
@@ -703,12 +733,20 @@ func (s *Server) agentResults(w http.ResponseWriter, r *http.Request) error {
 	if !enabled {
 		return errConflict("source_disabled", "this source is disabled in netventory")
 	}
+	limit, maxVulns := int64(agentMaxResults), agentMaxRecords
+	if engine.IsHTTPKind(kind) {
+		limit, maxVulns = agentMaxHTTPResults, agentMaxHTTPVulns
+	}
 	var in agentResultInput
-	if err := decodeAgent(r, agentMaxResults, &in); err != nil {
+	if err := decodeAgent(r, limit, &in); err != nil {
 		return err
 	}
-	if len(in.Records) > agentMaxRecords || len(in.Statuses) > agentMaxRecords || len(in.Vulns) > agentMaxRecords || len(in.Scanned) > agentMaxRecords {
+	if len(in.Records) > agentMaxRecords || len(in.Statuses) > agentMaxRecords || len(in.vulns()) > maxVulns ||
+		len(in.Scanned) > agentMaxRecords || (in.DNS != nil && len(*in.DNS) > agentMaxRecords) {
 		return &apiError{http.StatusRequestEntityTooLarge, "too_many_records", "too many records in one upload"}
+	}
+	if !engine.IsHTTPKind(kind) && in.Type == "inventory" && (in.Vulns != nil || in.DNS != nil) {
+		return errBad("invalid_type", "only HTTP sources send vulns or dns with an inventory")
 	}
 	var runErr error
 	if in.Error != "" {
@@ -716,11 +754,11 @@ func (s *Server) agentResults(w http.ResponseWriter, r *http.Request) error {
 	}
 	switch {
 	case kind == engine.KindVulnscan && in.Type == "vulns":
-		err = s.engine.IngestVulns(ctx, id, in.Scanned, in.Vulns, runErr)
+		err = s.engine.IngestVulns(ctx, id, in.Scanned, in.vulns(), runErr)
 	case kind == engine.KindVulnscan:
 		return errBad("invalid_type", "type must be vulns for this source")
 	case in.Type == "inventory":
-		err = s.engine.IngestInventory(ctx, id, in.Records, runErr)
+		err = s.engine.IngestInventory(ctx, id, in.Records, runErr, engine.InventoryExtras{DNS: in.DNS, Vulns: in.Vulns, VulnsError: in.VulnsError})
 	case in.Type == "status":
 		err = s.engine.IngestStatus(ctx, id, in.Statuses, runErr)
 	default:
@@ -736,7 +774,7 @@ func (s *Server) agentResults(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if in.Type == "vulns" {
-		writeJSON(w, 200, map[string]any{"ok": true, "scanned": len(in.Scanned), "vulns": len(in.Vulns)})
+		writeJSON(w, 200, map[string]any{"ok": true, "scanned": len(in.Scanned), "vulns": len(in.vulns())})
 		return nil
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "records": len(in.Records), "statuses": len(in.Statuses)})

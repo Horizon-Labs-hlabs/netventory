@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"netventory/internal/connector"
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 )
 
 func init() { connector.Register("vcenter", New) }

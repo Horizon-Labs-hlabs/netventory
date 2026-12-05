@@ -21,8 +21,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 	"netventory/internal/config"
-	"netventory/internal/connector"
 	"netventory/internal/db"
 	"netventory/internal/engine"
 	"netventory/internal/secretbox"

@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"netventory/internal/connector"
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 )
 
 func init() { connector.Register("checkmk", New) }

@@ -4,6 +4,8 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
+
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 )
 
 func TestNormalizeScanCVE(t *testing.T) {
@@ -73,5 +75,40 @@ func TestFreshAddresses(t *testing.T) {
 	got := freshAddresses(before, after)
 	if len(got) != 2 || !slices.Equal(got["b"], []string{"10.0.0.3"}) || !slices.Equal(got["new"], []string{"10.0.0.9"}) {
 		t.Errorf("freshAddresses = %v", got)
+	}
+}
+
+func TestHTTPKinds(t *testing.T) {
+	for _, k := range []string{"proxmox", "vcenter", "checkmk", "wazuh", "rancher", "pihole"} {
+		if !IsHTTPKind(k) || AgentCapability(k) != "http" {
+			t.Errorf("%s: http kind %v, capability %q", k, IsHTTPKind(k), AgentCapability(k))
+		}
+	}
+	for k, want := range map[string]string{"agent_netscan": "netscan", "agent_snmp": "snmp", "agent_vulnscan": "vulnscan"} {
+		if IsHTTPKind(k) || AgentCapability(k) != want {
+			t.Errorf("%s: http kind %v, capability %q", k, IsHTTPKind(k), AgentCapability(k))
+		}
+	}
+	if IsHTTPKind("unknown") {
+		t.Error("unknown kind treated as HTTP")
+	}
+}
+
+func TestInventoryExtrasSources(t *testing.T) {
+	ds, vs := InventoryExtras{}.sources()
+	if ds != nil || vs != nil {
+		t.Fatal("nil extras must not touch DNS or vulnerabilities")
+	}
+	dns := []connector.DNSRecord{{Name: "nas.lan", Type: "A", Value: "10.0.0.5"}}
+	vulns := []connector.Vuln{}
+	ds, vs = InventoryExtras{DNS: &dns, Vulns: &vulns}.sources()
+	got, _ := ds.DNSRecords(t.Context())
+	list, err := vs.Vulnerabilities(t.Context())
+	if len(got) != 1 || err != nil || list == nil {
+		t.Fatalf("dns %v, vulns %v %v", got, list, err)
+	}
+	_, vs = InventoryExtras{Vulns: &vulns, VulnsError: "indexer unreachable"}.sources()
+	if _, err := vs.Vulnerabilities(t.Context()); err == nil {
+		t.Fatal("agent-side vulnerability error lost")
 	}
 }

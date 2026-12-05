@@ -31,8 +31,19 @@ jobs:
       - run: go test -race -count=1 ./...
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      # The connectors are a separate module (shared with netventory-agent).
+      - name: connector module
+        working-directory: connector
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          go test -race -count=1 ./...
+          go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+          test "$(go list -m all | wc -l)" -eq 1 || { echo "the connector module must stay free of dependencies"; go list -m all; exit 1; }
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with: { version: latest }
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with: { version: latest, working-directory: connector }
 
   # Prepares every SQL statement found in the Go source against a freshly
   # migrated database (internal/db/sqlcheck_test.go).

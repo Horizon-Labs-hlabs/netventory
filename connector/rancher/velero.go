@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"netventory/internal/connector"
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 )
 
 // Velero backups (velero.io/v1) are checked per application: which backups

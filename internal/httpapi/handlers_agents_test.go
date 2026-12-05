@@ -77,10 +77,22 @@ func TestValidateAgentSource(t *testing.T) {
 			t.Errorf("bad[%d] (%s) accepted", i, bad[i].Name)
 		}
 	}
-	// Pull sources must not keep an agent id.
-	pull := connectorInput{Name: "pve", Kind: "proxmox", BaseURL: "https://pve.example.lan:8006", AgentID: agent}
-	if err := pull.validate(); err != nil || pull.AgentID != "" {
-		t.Errorf("pull source: %v, agent %q", err, pull.AgentID)
+	// HTTP sources may be fetched by an agent: the agent id and the base URL stay.
+	viaAgent := connectorInput{Name: "pve", Kind: "proxmox", BaseURL: "https://pve.example.lan:8006/", AgentID: agent}
+	if err := viaAgent.validate(); err != nil || viaAgent.AgentID != agent || viaAgent.BaseURL != "https://pve.example.lan:8006" {
+		t.Errorf("HTTP source via agent: %v, agent %q, url %q", err, viaAgent.AgentID, viaAgent.BaseURL)
+	}
+	direct := connectorInput{Name: "pve", Kind: "proxmox", BaseURL: "https://pve.example.lan:8006"}
+	if err := direct.validate(); err != nil || direct.AgentID != "" {
+		t.Errorf("HTTP source via server: %v, agent %q", err, direct.AgentID)
+	}
+	for _, in := range []connectorInput{
+		{Name: "pve", Kind: "proxmox", BaseURL: "https://pve.example.lan:8006", AgentID: "not-a-uuid"},
+		{Name: "pve", Kind: "proxmox", BaseURL: "ftp://pve.example.lan", AgentID: agent},
+	} {
+		if err := in.validate(); err == nil {
+			t.Errorf("accepted %+v", in)
+		}
 	}
 }
 

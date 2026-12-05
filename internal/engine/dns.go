@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"time"
 
-	"netventory/internal/connector"
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 	"netventory/internal/dnscheck"
 )
 

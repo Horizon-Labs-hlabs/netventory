@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.8.0] – 2026-12-05
+
 ### Added
 - HTTP sources (Proxmox VE, vCenter, Checkmk, Wazuh, Rancher, Pi-hole) can be fetched by a netventory-agent (0.2.0 or
   later, capability `http`) instead of the server: new field *Fetched by* in the source. The agent uploads inventory,
@@ -157,7 +159,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - First release: IPAM, asset inventory, relations and impact analysis, duplicate detection, dashboard, map, heatmap,
   local and OIDC login, connectors for Proxmox VE, VMware vCenter, Checkmk and Wazuh, Docker Compose and Helm deployment.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.3...v0.7.0
 [0.6.3]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.1...v0.6.2

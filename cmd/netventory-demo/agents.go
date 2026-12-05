@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"netventory/internal/connector"
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 	"netventory/internal/engine"
 )
 

@@ -16,6 +16,7 @@ FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cd
 WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local
 COPY go.mod go.sum ./
+COPY connector ./connector
 RUN go mod download && go mod verify
 COPY cmd ./cmd
 COPY internal ./internal

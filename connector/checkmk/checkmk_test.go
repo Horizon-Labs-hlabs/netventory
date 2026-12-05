@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"netventory/internal/connector"
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 )
 
 const monitoringHosts = `{"value":[

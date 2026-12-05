@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"netventory/internal/connector"
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 )
 
 // All names, addresses and serial numbers below are fictional. Public

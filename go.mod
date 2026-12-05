@@ -3,6 +3,7 @@ module netventory
 go 1.27
 
 require (
+	github.com/Horizon-Labs-hlabs/netventory/connector v0.0.0
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/jackc/pgx/v5 v5.13.0
 	golang.org/x/crypto v0.59.0
@@ -19,3 +20,7 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 )
+
+// The connectors are a separate module so the agent can use the same code;
+// the server always builds the copy in this repository.
+replace github.com/Horizon-Labs-hlabs/netventory/connector => ./connector

@@ -141,6 +141,12 @@ var registry = map[string]Factory{}
 
 func Register(kind string, f Factory) { registry[kind] = f }
 
+// Registered reports whether a connector of this kind is registered.
+func Registered(kind string) bool {
+	_, ok := registry[kind]
+	return ok
+}
+
 func New(kind string, cfg Config) (Connector, error) {
 	f, ok := registry[kind]
 	if !ok {

@@ -118,6 +118,9 @@ const de = {
   },
   sources: {
     kicker: "Datenquellen", title: "Datenquellen", new: "Datenquelle hinzufügen", hint: "Netventory liest nur – alle Zugangsdaten werden verschlüsselt gespeichert und nie wieder angezeigt.",
+    fetchedBy: "Abruf über", fetchedByServer: "Server (direkt)", fetchedByAgent: "Agent {{name}}", viaAgent: "über {{name}}",
+    fetchedByAgentHint: "Der Agent ruft die Quelle in seinem Netz ab und erhält dafür die Zugangsdaten. Mit NV_HTTP_ALLOW am Agent begrenzt du, welche Ziele er abrufen darf.",
+    fetchedByNoAgent: "Kein Agent mit HTTP-Quellen verbunden – dafür braucht es netventory-agent 0.2.0 oder neuer.",
     kind: "Art", url: "URL", verifyTLS: "TLS-Zertifikat prüfen", verifyTLSOff: "Zertifikatsprüfung ist aus. Hinterlege lieber die CA.", ca: "Eigene CA (PEM)",
     invInterval: "Inventar alle (Sek.)", statusInterval: "Status alle (Sek.)", test: "Verbindung testen", sync: "Jetzt synchronisieren",
     syncing: "Synchronisiert …", lastInventory: "Letztes Inventar", lastStatus: "Letzter Status", records: "Objekte", runs: "Letzte Läufe",
@@ -162,7 +165,7 @@ const de = {
     runHint: "Läuft auf amd64 und arm64 (z. B. Raspberry Pi 4/5). network_mode host ist nötig, damit der Agent MAC-Adressen im lokalen Netz sieht; NET_RAW erlaubt ICMP-Ping.",
     scanPrefix: "Mit Agent scannen", testTimeout: "Der Agent hat den Test nicht rechtzeitig ausgeführt – ist er online?", typeAuto: "Automatisch erkennen",
     profiles: { auto: "Automatisch", switch: "Switch", firewall: "Firewall", synology: "Synology NAS", qnap: "QNAP NAS", custom: "Eigene OIDs" },
-    capabilities: "Fähigkeiten", caps: { netscan: "Netzwerkscan", snmp: "SNMP", vulnscan: "Schwachstellen-Scan" },
+    capabilities: "Fähigkeiten", caps: { netscan: "Netzwerkscan", snmp: "SNMP", http: "HTTP-Quellen", vulnscan: "Schwachstellen-Scan" },
     noneCapable: "Kein Agent kann diese Quelle ausführen. Ein Schwachstellen-Scan braucht einen netventory-vulnscan, Netzwerkscan und SNMP einen netventory-agent.",
     imageAgent: "Inventar-Agent (netventory-agent)", imageScanner: "Schwachstellen-Scanner (netventory-vulnscan)",
     scannerHint: "NV_SCAN_ALLOW ist Pflicht: Trage die Netze ein, die der Scanner prüfen darf (kommagetrennte CIDRs). Der Scanner verweigert alles außerhalb – auch wenn Netventory mehr anfordert. Der Platzhalter 192.0.2.0/24 (Dokumentationsnetz) scannt nichts – ersetze ihn. Kein Host-Netzwerk, keine Capabilities; der Scanner setzt beim Start einen eigenen seccomp-Filter und startet ohne ihn nicht.",

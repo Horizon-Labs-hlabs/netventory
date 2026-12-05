@@ -4,7 +4,7 @@ import (
 	"net/netip"
 	"testing"
 
-	"netventory/internal/connector"
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 )
 
 func TestIsHidden(t *testing.T) {

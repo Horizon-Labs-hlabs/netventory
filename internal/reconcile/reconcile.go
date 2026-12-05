@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"netventory/internal/connector"
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 )
 
 // Identity is the set of identifying keys of a record or an asset.

@@ -118,6 +118,9 @@ const en: Dict = {
   },
   sources: {
     kicker: "Data sources", title: "Data sources", new: "Add data source", hint: "Netventory only reads – all credentials are stored encrypted and never shown again.",
+    fetchedBy: "Fetched by", fetchedByServer: "Server (direct)", fetchedByAgent: "Agent {{name}}", viaAgent: "via {{name}}",
+    fetchedByAgentHint: "The agent fetches the source inside its network and receives its credentials for that. NV_HTTP_ALLOW on the agent limits which targets it may fetch.",
+    fetchedByNoAgent: "No agent for HTTP sources is connected – that needs netventory-agent 0.2.0 or later.",
     kind: "Kind", url: "URL", verifyTLS: "Verify TLS certificate", verifyTLSOff: "Certificate verification is off. Better add the CA.", ca: "Custom CA (PEM)",
     invInterval: "Inventory every (sec)", statusInterval: "Status every (sec)", test: "Test connection", sync: "Sync now",
     syncing: "Syncing …", lastInventory: "Last inventory", lastStatus: "Last status", records: "Objects", runs: "Recent runs",
@@ -159,7 +162,7 @@ const en: Dict = {
     runHint: "Runs on amd64 and arm64 (e.g. Raspberry Pi 4/5). network_mode host lets the agent see MAC addresses on the local network; NET_RAW allows ICMP ping.",
     scanPrefix: "Scan with agent", testTimeout: "The agent did not run the test in time – is it online?", typeAuto: "Detect automatically",
     profiles: { auto: "Automatic", switch: "Switch", firewall: "Firewall", synology: "Synology NAS", qnap: "QNAP NAS", custom: "Custom OIDs" },
-    capabilities: "Capabilities", caps: { netscan: "Network scan", snmp: "SNMP", vulnscan: "Vulnerability scan" },
+    capabilities: "Capabilities", caps: { netscan: "Network scan", snmp: "SNMP", http: "HTTP sources", vulnscan: "Vulnerability scan" },
     noneCapable: "No agent can run this source. A vulnerability scan needs a netventory-vulnscan, network scan and SNMP a netventory-agent.",
     imageAgent: "Inventory agent (netventory-agent)", imageScanner: "Vulnerability scanner (netventory-vulnscan)",
     scannerHint: "NV_SCAN_ALLOW is mandatory: enter the networks the scanner may check (comma-separated CIDRs). The scanner refuses everything outside – even if Netventory asks for more. The placeholder 192.0.2.0/24 (documentation range) scans nothing – replace it. No host network, no capabilities; the scanner installs its own seccomp filter at start and refuses to run without it.",

@@ -7,8 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 	"netventory/internal/audit"
-	"netventory/internal/connector"
 )
 
 var ErrSameAsset = errors.New("cannot merge an asset with itself")

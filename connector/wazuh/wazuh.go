@@ -14,7 +14,7 @@ import (
 	"strings"
 	"sync"
 
-	"netventory/internal/connector"
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 )
 
 func init() { connector.Register("wazuh", New) }

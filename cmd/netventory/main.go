@@ -31,12 +31,7 @@ import (
 	"netventory/internal/secretbox"
 	"netventory/web"
 
-	_ "netventory/internal/connector/checkmk"
-	_ "netventory/internal/connector/pihole"
-	_ "netventory/internal/connector/proxmox"
-	_ "netventory/internal/connector/rancher"
-	_ "netventory/internal/connector/vcenter"
-	_ "netventory/internal/connector/wazuh"
+	_ "github.com/Horizon-Labs-hlabs/netventory/connector/all"
 )
 
 var version = "dev"

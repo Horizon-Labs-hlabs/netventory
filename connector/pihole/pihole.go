@@ -15,7 +15,7 @@ import (
 	"net/url"
 	"strings"
 
-	"netventory/internal/connector"
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 )
 
 func init() { connector.Register("pihole", New) }

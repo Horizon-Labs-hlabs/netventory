@@ -3,7 +3,7 @@ package reconcile
 import (
 	"testing"
 
-	"netventory/internal/connector"
+	"github.com/Horizon-Labs-hlabs/netventory/connector"
 )
 
 // A VM as reported by vCenter, Checkmk and a Wazuh agent.

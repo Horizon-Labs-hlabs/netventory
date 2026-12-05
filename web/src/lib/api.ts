@@ -130,9 +130,9 @@ export interface AgentJob {
 }
 export const isAgentKind = (kind: string) => kind.startsWith("agent_");
 export const VULNSCAN = "agent_vulnscan";
-/** Mirrors the server: an agent runs agent_<capability> sources; a scanner never runs inventory sources. */
+/** Mirrors the server: an agent runs agent_<capability> sources and, with "http", the HTTP sources; a scanner never runs inventory sources. */
 export const agentCanRun = (a: Agent, kind: string) => {
-  const need = kind.replace(/^agent_/, "");
+  const need = isAgentKind(kind) ? kind.replace(/^agent_/, "") : "http";
   const caps = a.capabilities ?? [];
   return caps.includes(need) && (need === "vulnscan" || !caps.includes("vulnscan"));
 };

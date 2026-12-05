@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- HTTP sources (Proxmox VE, vCenter, Checkmk, Wazuh, Rancher, Pi-hole) can be fetched by a netventory-agent (0.2.0 or
+  later, capability `http`) instead of the server: new field *Fetched by* in the source. The agent uploads inventory,
+  status, DNS records and vulnerabilities; *Test* and *Sync now* run as agent jobs.
+
+### Changed
+- The connectors are a separate Go module, `github.com/Horizon-Labs-hlabs/netventory/connector` (tags `connector/vX.Y.Z`),
+  shared by server and agent. It must stay free of dependencies (checked in CI).
+
 ## [0.7.0] – 2026-12-05
 
 ### Added

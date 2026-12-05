@@ -74,6 +74,19 @@ open ports. Status runs report hosts as up or down.
 
 All SNMP access is read-only; use a read-only community or view.
 
+### HTTP sources via the agent
+
+Proxmox VE, vCenter, Checkmk, Wazuh, Rancher (incl. Velero) and Pi-hole are fetched by the server by default. If the
+server cannot reach such a system, set **Fetched by** in the source to an agent (netventory-agent 0.2.0 or later, which
+announces the capability `http`). The agent then runs exactly the same connector code as the server – both use the Go
+module `github.com/Horizon-Labs-hlabs/netventory/connector` – and uploads inventory, status, DNS records (Pi-hole) and
+vulnerabilities (Wazuh, Rancher). *Test connection* and *Sync now* become agent jobs; switching back to *Server (direct)*
+voids open jobs of the agent.
+
+The agent receives the base URL, TLS settings and the decrypted credentials of these sources. Limit what it may reach
+with `NV_HTTP_ALLOW` on the agent (host names, `*.domain` wildcards or CIDRs): sources whose URL is outside are refused,
+even if Netventory asks for them, and with CIDRs every connection is checked after DNS resolution.
+
 ### Vulnerability scanner (`agent_vulnscan`)
 
 Run by **netventory-vulnscan**, never by netventory-agent. The scanner wraps Nuclei as a hardened library: only the
@@ -167,12 +180,19 @@ All endpoints take `Authorization: Bearer nva_…` and JSON (uploads may be gzip
 | `POST /api/agent/v1/register` | hello with hostname, version, arch, IPs, `protocol`, optional `capabilities` → `agent_id`, `poll_interval`, `config_version`, `capabilities` (426 if the protocol does not match) |
 | `GET /api/agent/v1/poll` | heartbeat → `config_version`, `poll_interval`, `jobs[]` (`run` or `test`, optional `params`) |
 | `GET /api/agent/v1/config` | the sources of the agent whose kind it supports, incl. credentials and resolved scan targets |
-| `POST /api/agent/v1/results/{source}` | `{"type":"inventory","records":[…]}`, `{"type":"status","statuses":[…]}` or (scanner) `{"type":"vulns","scanned":[…],"vulns":[…]}`, optional `error` |
+| `POST /api/agent/v1/results/{source}` | `{"type":"inventory","records":[…]}` (HTTP sources optionally with `dns`, `vulns`, `vulns_error`), `{"type":"status","statuses":[…]}` or (scanner) `{"type":"vulns","scanned":[…],"vulns":[…]}`, optional `error` |
 | `POST /api/agent/v1/jobs/{id}/result` | `{"ok":true,"error":"","test":{…}}` |
 
-**Capabilities.** `capabilities` is a list of `netscan`, `snmp`, `vulnscan`; unknown values are refused (400). An agent
-that sends none is a netventory-agent (`["netscan","snmp"]`). An agent runs sources of kind `agent_<capability>`;
-`/config`, `/poll` and `/results` ignore sources of other kinds (404 for results).
+**Capabilities.** `capabilities` is a list of `netscan`, `snmp`, `http`, `vulnscan`; unknown values are refused (400).
+An agent that sends none is a netventory-agent before 0.2.0 (`["netscan","snmp"]`). An agent runs sources of kind
+`agent_<capability>`, and with `http` the HTTP sources assigned to it; `/config`, `/poll` and `/results` ignore sources
+of other kinds (404 for results).
+
+**HTTP sources.** In `/config` they keep their kind (`proxmox`, `vcenter`, `checkmk`, `wazuh`, `rancher`, `pihole`) and
+carry `base_url`, `verify_tls`, `ca_pem`, `options` and `secret`. Their inventory upload may add `dns` (list of
+`{"name","type","value"}`) and `vulns` (as the server-side connectors produce them); `null` or a missing field means
+the source does not provide them and stored ones are kept, `vulns_error` records a failed vulnerability fetch without
+failing the inventory. Limits: 128 MiB decompressed, 200 000 vulnerabilities.
 
 **Scanner configuration.** An `agent_vulnscan` source has `options` `severity`, `templates` and `rate` (defaults filled
 in), an empty `secret`, `status_interval` 0 and

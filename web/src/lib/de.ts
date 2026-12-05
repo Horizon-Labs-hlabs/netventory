@@ -117,7 +117,7 @@ const de = {
     unaddressed: "Ohne Subnetz", assets: "{{n}} Assets", noSite: "Ohne Standort", low: "niedrig", high: "hoch", empty: "Lege Subnetze an, um die Heatmap zu sehen.",
   },
   sources: {
-    kicker: "Datenquellen", title: "Datenquellen", new: "Datenquelle hinzufügen", hint: "Netventory liest nur – alle Zugangsdaten werden verschlüsselt gespeichert und nie wieder angezeigt.",
+    kicker: "Datenquellen", title: "Datenquellen", new: "Datenquelle hinzufügen", hint: "API-Konnektoren lesen nur; Agent-Scans prüfen die eingetragenen Netze aktiv. Alle Zugangsdaten werden verschlüsselt gespeichert und nie wieder angezeigt.",
     kind: "Art", url: "URL", verifyTLS: "TLS-Zertifikat prüfen", verifyTLSOff: "Zertifikatsprüfung ist aus. Hinterlege lieber die CA.", ca: "Eigene CA (PEM)",
     invInterval: "Inventar alle (Sek.)", statusInterval: "Status alle (Sek.)", test: "Verbindung testen", sync: "Jetzt synchronisieren",
     syncing: "Synchronisiert …", lastInventory: "Letztes Inventar", lastStatus: "Letzter Status", records: "Objekte", runs: "Letzte Läufe",

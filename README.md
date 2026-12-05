@@ -25,7 +25,8 @@ and small to mid-sized IT teams. It answers the everyday questions in one place:
 Instead of yet another spreadsheet that is outdated after a week, Netventory **pulls its data from the systems you already
 run** – Proxmox VE, VMware vCenter, Checkmk, Wazuh, Rancher/Kubernetes and Pi-hole – merges duplicates into one asset and
 shows what needs attention. Where no API exists, a small **agent** scans the network and polls switches, firewalls and NAS
-devices over SNMP – also in branch offices and segments the server cannot reach. It ships as a single ~30 MB container next to PostgreSQL.
+devices over SNMP – also in branch offices and segments the server cannot reach – and an optional scanner checks devices
+without a security agent for known CVEs. It ships as a single ~30 MB container next to PostgreSQL.
 
 **Website:** [hlabs.biz/netventory.html](https://hlabs.biz/netventory.html) · made by [Horizon Labs](https://hlabs.biz) · licensed under the [AGPL-3.0](LICENSE).
 
@@ -66,6 +67,7 @@ devices over SNMP – also in branch offices and segments the server cannot reac
 - Read-only connectors keep the inventory current – see [Connectors](#connectors-data-sources).
 - **Agents** for networks the server cannot reach: a small container (also on a Raspberry Pi) runs a **network scan**
   (ping, TCP ports, MAC + vendor, reverse DNS) and **SNMP** collection on site and pushes the results – no inbound ports.
+  A separate, locked-down **vulnerability scanner** (netventory-vulnscan) checks known assets for CVEs over the network.
 - The same machine reported by vCenter, Checkmk and Wazuh becomes **one asset**: matching by serial number,
   SMBIOS/BIOS UUID (including VMware serial ↔ UUID), MAC, FQDN, host name and IP.
 - Uncertain matches land in a **merge queue** with a side-by-side comparison; every merge can be split again.
@@ -73,8 +75,9 @@ devices over SNMP – also in branch offices and segments the server cannot reac
 
 ### Monitoring, security and backup status
 - **Monitoring & security** per asset: Checkmk host and service state, Wazuh agent state and SCA score.
-- **Vulnerability management**: every CVE from Wazuh (hosts) and the Trivy Operator (container images) in one view –
-  by severity, affected assets and fix availability, with audited risk acceptance.
+- **Vulnerability management**: every CVE from Wazuh (hosts), the Trivy Operator (container images) and the network
+  vulnerability scanner (devices without an agent) in one view – by severity, affected assets and fix availability, with
+  audited risk acceptance. CVEs reported by Wazuh and confirmed by the scanner are marked *Confirmed (network)*.
 - **Velero backup check** for Kubernetes applications: failed, partial or outdated backups are flagged.
 - **Coverage gaps**: servers without monitoring, systems without a security agent, assets no source reports any more.
 
@@ -257,11 +260,14 @@ DCIM depth.
 **Does Netventory change anything in my systems?**
 No. All connectors only read. Netventory never writes to Proxmox, vCenter, Checkmk, Wazuh, Rancher or Pi-hole, and SNMP is
 only used for GET/GETNEXT/GETBULK. Note that a **network scan** actively sends ICMP echo requests and TCP connection
-attempts to the configured ranges – tell your security team before the first scan, as an IDS may flag it.
+attempts to the configured ranges, and the **vulnerability scanner** sends real requests that probe for known CVEs –
+tell your security team before the first scan, as an IDS will likely flag it.
 
 **Can Netventory scan my network?**
 Yes, through an [agent](docs/agents.md) running in that network. You choose the ranges (or IPAM subnets, at most /16 per
 target), ports and rate in Netventory; the agent only scans what is configured there. No scan runs without an agent.
+For vulnerabilities, [netventory-vulnscan](docs/agents.md#vulnerability-scanner) checks the known assets in a scope you
+choose – and never leaves the networks its operator allows locally in `NV_SCAN_ALLOW`.
 
 **Does it need internet access or send telemetry?**
 No telemetry. It only connects to the data sources and identity provider you configure.

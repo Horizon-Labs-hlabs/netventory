@@ -117,7 +117,7 @@ const en: Dict = {
     unaddressed: "Outside any subnet", assets: "{{n}} assets", noSite: "No site", low: "low", high: "high", empty: "Create subnets to see the heatmap.",
   },
   sources: {
-    kicker: "Data sources", title: "Data sources", new: "Add data source", hint: "Netventory only reads – all credentials are stored encrypted and never shown again.",
+    kicker: "Data sources", title: "Data sources", new: "Add data source", hint: "API connectors only read; agent scans actively probe the networks you configure. All credentials are stored encrypted and never shown again.",
     kind: "Kind", url: "URL", verifyTLS: "Verify TLS certificate", verifyTLSOff: "Certificate verification is off. Better add the CA.", ca: "Custom CA (PEM)",
     invInterval: "Inventory every (sec)", statusInterval: "Status every (sec)", test: "Test connection", sync: "Sync now",
     syncing: "Syncing …", lastInventory: "Last inventory", lastStatus: "Last status", records: "Objects", runs: "Recent runs",

@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- Web dependencies: elkjs 0.12.2, i18next 27.2.10, lucide-react 1.83.0, Vite 8.4.0.
+- README: API sources can be fetched by an agent (*Fetched by*, `NV_HTTP_ALLOW`).
+
 ## [0.8.0] – 2026-12-05
 
 ### Added

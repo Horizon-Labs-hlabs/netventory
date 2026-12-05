@@ -67,6 +67,7 @@ without a security agent for known CVEs. It ships as a single ~30 MB container n
 - Read-only connectors keep the inventory current – see [Connectors](#connectors-data-sources).
 - **Agents** for networks the server cannot reach: a small container (also on a Raspberry Pi) runs a **network scan**
   (ping, TCP ports, MAC + vendor, reverse DNS) and **SNMP** collection on site and pushes the results – no inbound ports.
+  It can also fetch **API sources** (Proxmox, vCenter, Checkmk, Wazuh, Rancher, Pi-hole) the server cannot reach.
   A separate, locked-down **vulnerability scanner** (netventory-vulnscan) checks known assets for CVEs over the network.
 - The same machine reported by vCenter, Checkmk and Wazuh becomes **one asset**: matching by serial number,
   SMBIOS/BIOS UUID (including VMware serial ↔ UUID), MAC, FQDN, host name and IP.
@@ -214,7 +215,12 @@ Networks the server cannot reach – branch offices, OT/IoT segments, a home lab
 **[netventory-agent](https://github.com/Horizon-Labs-hlabs/netventory-agent)**, a small container for amd64 and arm64
 (e.g. a Raspberry Pi). The agent only gets the Netventory URL and its token; it polls Netventory over HTTPS for its
 configuration and jobs and pushes results back – no inbound ports. Agents, their data sources and the ranges to scan are
-managed under *Data sources → Agents*; any IPAM subnet can be scanned with *Scan with agent*. Details: [docs/agents.md](docs/agents.md).
+managed under *Data sources → Agents*; any IPAM subnet can be scanned with *Scan with agent*.
+
+The API sources above are fetched by the server by default. If it cannot reach a system, set *Fetched by* in the source
+to an agent (0.2.0 or later): the agent runs the same connector code and uploads the results, and its local
+`NV_HTTP_ALLOW` limits which systems it may contact with the credentials it receives.
+Details: [docs/agents.md](docs/agents.md#http-sources-via-the-agent).
 
 A separate scanner image, **[netventory-vulnscan](https://github.com/Horizon-Labs-hlabs/netventory-vulnscan)**, checks
 known assets for vulnerabilities over the network with signed, built-in templates. It only scans inside the networks its

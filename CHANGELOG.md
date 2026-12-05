@@ -14,6 +14,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 - The connectors are a separate Go module, `github.com/Horizon-Labs-hlabs/netventory/connector` (tags `connector/vX.Y.Z`),
   shared by server and agent. It must stay free of dependencies (checked in CI).
+- The hint on the data sources page no longer claims that Netventory only reads: API connectors read, agent network
+  and vulnerability scans actively probe the configured networks.
+- Documentation: the vulnerability scanner in the README (overview, features, FAQ).
 
 ## [0.7.0] – 2026-12-05
 
@@ -37,11 +40,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [0.6.3] – 2026-12-04
 
-### Fixed
-- CSV asset import with a `vlan` column failed with "internal error" (untyped SQL parameter).
-
 ### Added
 - CI check that prepares every SQL statement in the Go code against a freshly migrated PostgreSQL database.
+
+### Fixed
+- CSV asset import with a `vlan` column failed with "internal error" (untyped SQL parameter).
 
 ## [0.6.2] – 2026-12-04
 
@@ -50,14 +53,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [0.6.1] – 2026-12-04
 
-### Fixed
-- Merging assets (manually or from a suggestion) failed with "internal error".
-- Validation errors in long forms (e.g. a new SNMP agent source) were shown off-screen, so Save seemed to do nothing.
-
 ### Changed
 - Documentation: agents in the README (overview, FAQ on network scans, security) and in `docs/security.md`, including
   the trust model of agent results. Helm chart 0.1.1 with `snmp` and `network-scanner` keywords.
 - Demo data now includes agents with network scan and SNMP results; README screenshot of the agents page.
+
+### Fixed
+- Merging assets (manually or from a suggestion) failed with "internal error".
+- Validation errors in long forms (e.g. a new SNMP agent source) were shown off-screen, so Save seemed to do nothing.
 
 ## [0.6.0] – 2026-12-04
 

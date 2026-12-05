@@ -117,7 +117,7 @@ const de = {
     unaddressed: "Ohne Subnetz", assets: "{{n}} Assets", noSite: "Ohne Standort", low: "niedrig", high: "hoch", empty: "Lege Subnetze an, um die Heatmap zu sehen.",
   },
   sources: {
-    kicker: "Datenquellen", title: "Datenquellen", new: "Datenquelle hinzufügen", hint: "Netventory liest nur – alle Zugangsdaten werden verschlüsselt gespeichert und nie wieder angezeigt.",
+    kicker: "Datenquellen", title: "Datenquellen", new: "Datenquelle hinzufügen", hint: "API-Konnektoren lesen nur; Agent-Scans prüfen die eingetragenen Netze aktiv. Alle Zugangsdaten werden verschlüsselt gespeichert und nie wieder angezeigt.",
     fetchedBy: "Abruf über", fetchedByServer: "Server (direkt)", fetchedByAgent: "Agent {{name}}", viaAgent: "über {{name}}",
     fetchedByAgentHint: "Der Agent ruft die Quelle in seinem Netz ab und erhält dafür die Zugangsdaten. Mit NV_HTTP_ALLOW am Agent begrenzt du, welche Ziele er abrufen darf.",
     fetchedByNoAgent: "Kein Agent mit HTTP-Quellen verbunden – dafür braucht es netventory-agent 0.2.0 oder neuer.",

@@ -117,7 +117,7 @@ const en: Dict = {
     unaddressed: "Outside any subnet", assets: "{{n}} assets", noSite: "No site", low: "low", high: "high", empty: "Create subnets to see the heatmap.",
   },
   sources: {
-    kicker: "Data sources", title: "Data sources", new: "Add data source", hint: "Netventory only reads – all credentials are stored encrypted and never shown again.",
+    kicker: "Data sources", title: "Data sources", new: "Add data source", hint: "API connectors only read; agent scans actively probe the networks you configure. All credentials are stored encrypted and never shown again.",
     fetchedBy: "Fetched by", fetchedByServer: "Server (direct)", fetchedByAgent: "Agent {{name}}", viaAgent: "via {{name}}",
     fetchedByAgentHint: "The agent fetches the source inside its network and receives its credentials for that. NV_HTTP_ALLOW on the agent limits which targets it may fetch.",
     fetchedByNoAgent: "No agent for HTTP sources is connected – that needs netventory-agent 0.2.0 or later.",

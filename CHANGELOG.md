@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.0] – 2026-12-08
+
 ### Added
 - Vulnerability scan sources show **Scanned systems** instead of the raw record list: every system in the scope with
   the time of its last complete scan and its result (open findings by severity, *no findings* or *not scanned yet*),
@@ -178,7 +180,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - First release: IPAM, asset inventory, relations and impact analysis, duplicate detection, dashboard, map, heatmap,
   local and OIDC login, connectors for Proxmox VE, VMware vCenter, Checkmk and Wazuh, Docker Compose and Helm deployment.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.6.3...v0.7.0

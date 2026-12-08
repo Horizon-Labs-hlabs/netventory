@@ -157,7 +157,7 @@ func (s *Server) listAssets(w http.ResponseWriter, r *http.Request) error {
 	case "eol":
 		add(`a.eol_date IS NOT NULL AND a.eol_date < current_date + ?::int AND a.status<>'decommissioned'`, st.WarrantyWarnDays)
 	case "stale":
-		add(`a.status='active' AND EXISTS(SELECT 1 FROM source_records sr JOIN connectors c ON c.id=sr.connector_id WHERE sr.asset_id=a.id AND c.kind <> 'agent_vulnscan') AND (a.last_seen_at IS NULL OR a.last_seen_at < now() - make_interval(days => ?))`, st.StaleDays)
+		add(`a.status='active' AND EXISTS(SELECT 1 FROM source_records sr JOIN connectors c ON c.id=sr.connector_id WHERE sr.asset_id=a.id AND c.kind <> 'agent_vulnscan') AND (a.last_seen_at IS NULL OR a.last_seen_at < now() - make_interval(days => ?)) AND `+notDHCPOnly, st.StaleDays)
 	case "ip_conflict":
 		where = append(where, `EXISTS(SELECT 1 FROM ip_addresses i JOIN ip_addresses o ON host(o.address)=host(i.address) AND o.vrf_id IS NOT DISTINCT FROM i.vrf_id AND o.asset_id<>i.asset_id WHERE i.asset_id=a.id)`)
 	}

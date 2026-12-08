@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- *Not seen anymore* (dashboard, asset filter, map and heatmap) leaves out assets whose addresses are all dynamic:
+  inside a DHCP range of their subnet or marked as DHCP. Assets with at least one static address, and assets without
+  any address, are still reported.
+
 ## [0.8.1] – 2026-12-05
 
 ### Changed

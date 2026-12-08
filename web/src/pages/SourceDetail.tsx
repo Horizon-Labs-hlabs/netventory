@@ -8,11 +8,15 @@ import { useAuth } from "../lib/auth";
 import i18n from "../lib/i18n";
 import { ago, errMsg, fmtDate } from "../lib/util";
 import { ConnectorForm } from "../components/ConnectorForm";
+import { ScanStatus } from "../components/ScanStatus";
 import { Badge, Button, Card, ErrorBox, HealthDot, KV, PageHeader, Spinner, toast, useConfirm } from "../components/ui";
 
 function runSummary(s: Record<string, number | string>, kind: string) {
   const parts: string[] = [];
-  if (kind !== "pihole") parts.push(i18n.t("sources.stats", { records: s.records ?? 0, created: s.created ?? 0, linked: s.linked ?? 0, suggested: s.suggested ?? 0, gone: s.gone ?? 0 }));
+  if (kind === "agent_vulnscan") {
+    parts.push(i18n.t("scan.runStat", { n: s.scanned ?? 0 }));
+    if (s.ignored) parts.push(i18n.t("scan.runIgnored", { n: s.ignored }));
+  } else if (kind !== "pihole") parts.push(i18n.t("sources.stats", { records: s.records ?? 0, created: s.created ?? 0, linked: s.linked ?? 0, suggested: s.suggested ?? 0, gone: s.gone ?? 0 }));
   if (s.dns_records != null) parts.push(i18n.t("dns.runStat", { n: s.dns_records }));
   if (s.vulnerabilities != null) parts.push(i18n.t("vuln.runStat", { n: s.vulnerabilities }));
   if (s.vulnerability_error) parts.push(`${i18n.t("vuln.runError")}: ${s.vulnerability_error}`);
@@ -44,7 +48,7 @@ export function SourceDetailPage() {
   const q = useQuery({ queryKey: ["connector", id], queryFn: () => get<{ connector: Connector; runs: Run[] }>(`/connectors/${id}`),
     refetchInterval: (qq) => (qq.state.data?.connector.running ? 2500 : 30_000) });
   const [rq, setRq] = useState("");
-  const recs = useQuery({ queryKey: ["records", id, rq], queryFn: () => get<SourceRecord[]>(`/records?connector=${id}&q=${encodeURIComponent(rq)}`) });
+  const recs = useQuery({ queryKey: ["records", id, rq], enabled: !!q.data && q.data.connector.kind !== "agent_vulnscan", queryFn: () => get<SourceRecord[]>(`/records?connector=${id}&q=${encodeURIComponent(rq)}`) });
   const [edit, setEdit] = useState(false);
   const [test, setTest] = useState<TestRes | null>(null);
   const [testing, setTesting] = useState(false);
@@ -138,7 +142,7 @@ export function SourceDetailPage() {
         </Card>
       </div>
 
-      <Card title={t("sources.raw")} pad={false} actions={
+      {c.kind === "agent_vulnscan" ? <ScanStatus id={c.id} /> : <Card title={t("sources.raw")} pad={false} actions={
         <div className="relative w-56"><Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-soft" /><input className="input !py-1 !pl-7 text-[12.5px]" value={rq} onChange={(e) => setRq(e.target.value)} placeholder={t("common.search")} /></div>
       }>
         <div className="max-h-[560px] overflow-y-auto scroll-thin">
@@ -161,7 +165,7 @@ export function SourceDetailPage() {
             </tbody>
           </table>
         </div>
-      </Card>
+      </Card>}
       <ConnectorForm open={edit} onClose={() => setEdit(false)} connector={c} key={c.id + String(edit)} />
       {confirm.node}
     </>

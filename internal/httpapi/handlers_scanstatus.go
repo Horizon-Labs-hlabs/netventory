@@ -154,7 +154,7 @@ func (s *Server) scanStatus(w http.ResponseWriter, r *http.Request) error {
 		if it.Queued {
 			sum.Queued++
 		}
-		if filter != "" && filter != it.State && !(filter == "stale" && it.Stale) {
+		if filter != "" && filter != it.State && (filter != "stale" || !it.Stale) {
 			continue
 		}
 		if q != "" && !strings.Contains(strings.ToLower(it.Name), q) && !slices.ContainsFunc(it.IPs, func(ip string) bool { return strings.Contains(ip, q) }) {

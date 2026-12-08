@@ -114,6 +114,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	h("GET /api/connectors", roleViewer, s.listConnectors)
 	h("POST /api/connectors", roleAdmin, s.saveConnector)
 	h("GET /api/connectors/{id}", roleViewer, s.getConnector)
+	h("GET /api/connectors/{id}/scan-status", roleViewer, s.scanStatus)
 	h("PUT /api/connectors/{id}", roleAdmin, s.saveConnector)
 	h("DELETE /api/connectors/{id}", roleAdmin, s.deleteConnector)
 	h("POST /api/connectors/{id}/test", roleAdmin, s.testConnector)

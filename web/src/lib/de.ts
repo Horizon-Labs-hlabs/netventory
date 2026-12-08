@@ -199,6 +199,15 @@ const de = {
     title: "Velero-Backup", lastSuccess: "Letztes erfolgreiches", lastRun: "Letzter Lauf", reason: "Fehler", schedules: "Zeitpläne", maxAge: "Max. Alter",
     state: { ok: "OK", partial: "Teilweise fehlgeschlagen", failed: "Fehlgeschlagen", stale: "Veraltet", missing: "Kein Backup", running: "Läuft" },
   },
+  scan: {
+    title: "Gescannte Systeme", search: "Name oder IP", system: "System", result: "Ergebnis", lastScan: "Letzter vollständiger Scan",
+    clean: "Keine Funde", never: "Noch nicht gescannt", queued: "Scan geplant", stale: "veraltet", showFindings: "Funde",
+    queuedCount: "{{n}} Systeme im nächsten Scan",
+    filter: { all: "Alle im Bereich", findings: "Mit Funden", clean: "Ohne Funde", never: "Nicht gescannt", stale: "Veraltet" },
+    emptyScope: "Im Bereich dieser Quelle liegen keine Assets. Der Scanner prüft nur bekannte Assets mit einer IP im Bereich.",
+    more: "{{shown}} von {{total}} Systemen angezeigt – Suche oder Filter grenzen ein.",
+    runStat: "{{n}} Systeme vollständig gescannt", runIgnored: "{{n}} außerhalb des Bereichs ignoriert",
+  },
   vuln: {
     runStat: "{{n}} Schwachstellen", runError: "Schwachstellen nicht geladen",
     kicker: "Sicherheit", title: "Schwachstellen", hint: "Bekannte Schwachstellen (CVEs) deiner Systeme und Applikationen – aus Wazuh (Hosts), dem Trivy Operator (Container) und dem Netzwerk-Scanner (netventory-vulnscan).",

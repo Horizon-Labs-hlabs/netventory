@@ -11,6 +11,16 @@ import (
 )
 
 // GET /api/search?q= – one box for IPs, CIDRs, MACs, names, serials.
+// notDHCPOnly leaves out assets whose addresses are all dynamic: marked as
+// DHCP or inside a DHCP range of their subnet. Such clients come and go, so
+// "not seen anymore" is no warning sign for them. Assets without any address
+// are kept. Expects the asset as "a".
+const notDHCPOnly = `NOT (EXISTS(SELECT 1 FROM ip_addresses i WHERE i.asset_id=a.id)
+	AND NOT EXISTS(SELECT 1 FROM ip_addresses i WHERE i.asset_id=a.id AND i.status <> 'dhcp'
+		AND NOT EXISTS(SELECT 1 FROM ip_ranges r JOIN prefixes p ON p.id=r.prefix_id
+			WHERE r.kind='dhcp' AND p.vrf_id IS NOT DISTINCT FROM i.vrf_id
+				AND host(i.address)::inet BETWEEN host(r.start_ip)::inet AND host(r.end_ip)::inet)))`
+
 func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	type hit struct {
@@ -209,7 +219,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 		{"eol", "warn", "/assets?issue=eol",
 			`SELECT id::text AS id, name AS label, to_char(eol_date,'YYYY-MM-DD') AS sub FROM assets WHERE eol_date IS NOT NULL AND eol_date < current_date + $1::int AND status<>'decommissioned' ORDER BY eol_date`, []any{st.WarrantyWarnDays}},
 		{"stale", "warn", "/assets?issue=stale",
-			`SELECT a.id::text AS id, a.name AS label, coalesce(to_char(a.last_seen_at,'YYYY-MM-DD'),'') AS sub FROM assets a WHERE a.status='active' AND EXISTS(SELECT 1 FROM source_records sr JOIN connectors c ON c.id=sr.connector_id WHERE sr.asset_id=a.id AND c.kind <> 'agent_vulnscan') AND (a.last_seen_at IS NULL OR a.last_seen_at < now() - make_interval(days => $1)) ORDER BY a.last_seen_at NULLS FIRST`, []any{st.StaleDays}},
+			`SELECT a.id::text AS id, a.name AS label, coalesce(to_char(a.last_seen_at,'YYYY-MM-DD'),'') AS sub FROM assets a WHERE a.status='active' AND EXISTS(SELECT 1 FROM source_records sr JOIN connectors c ON c.id=sr.connector_id WHERE sr.asset_id=a.id AND c.kind <> 'agent_vulnscan') AND (a.last_seen_at IS NULL OR a.last_seen_at < now() - make_interval(days => $1)) AND ` + notDHCPOnly + ` ORDER BY a.last_seen_at NULLS FIRST`, []any{st.StaleDays}},
 		{"no_owner", "info", "/assets?issue=no_owner",
 			`SELECT id::text AS id, name AS label, type AS sub FROM assets WHERE owner='' AND status='active' ORDER BY name`, nil},
 		{"no_site", "info", "/assets?issue=no_site",
@@ -302,7 +312,8 @@ func (s *Server) loadMapAssets(r *http.Request, prefixes []prefixRow) ([]mapAsse
 	st := s.loadSettings(r)
 	assets, err := list[mapAsset](r.Context(), s.db, `SELECT a.id::text, a.name, a.type, a.status, a.criticality, asset_health(a.id) AS health,
 		a.site_id::text, ip.addr AS ip, ip.vrf_id, asset_sources(a.id) AS sources,
-		(EXISTS(SELECT 1 FROM source_records sr JOIN connectors c ON c.id=sr.connector_id WHERE sr.asset_id=a.id AND c.kind <> 'agent_vulnscan') AND (a.last_seen_at IS NULL OR a.last_seen_at < now() - make_interval(days => $1))) AS stale,
+		(EXISTS(SELECT 1 FROM source_records sr JOIN connectors c ON c.id=sr.connector_id WHERE sr.asset_id=a.id AND c.kind <> 'agent_vulnscan') AND (a.last_seen_at IS NULL OR a.last_seen_at < now() - make_interval(days => $1))
+			AND `+notDHCPOnly+`) AS stale,
 		coalesce((SELECT sum((sr.status_details->'vulnerabilities'->>'critical')::int) FROM source_records sr WHERE sr.asset_id=a.id AND NOT sr.gone AND sr.status_details ? 'vulnerabilities'),0)::int AS vuln_critical,
 		coalesce((SELECT sum((sr.status_details->'vulnerabilities'->>'high')::int) FROM source_records sr WHERE sr.asset_id=a.id AND NOT sr.gone AND sr.status_details ? 'vulnerabilities'),0)::int AS vuln_high
 		FROM assets a LEFT JOIN LATERAL (SELECT host(i.address) AS addr, i.vrf_id::text AS vrf_id FROM ip_addresses i WHERE i.asset_id=a.id

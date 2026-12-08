@@ -15,6 +15,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 - The run list of a vulnerability scan source shows how many systems were fully scanned instead of the generic
   inventory counters.
+- *Not seen anymore* (dashboard, asset filter, map and heatmap) leaves out assets whose addresses are all dynamic:
+  inside a DHCP range of their subnet or marked as DHCP. Assets with at least one static address, and assets without
+  any address, are still reported.
 
 ## [0.8.1] – 2026-12-05
 

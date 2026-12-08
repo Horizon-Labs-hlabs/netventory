@@ -6,7 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- Vulnerability scan sources show **Scanned systems** instead of the raw record list: every system in the scope with
+  the time of its last complete scan and its result (open findings by severity, *no findings* or *not scanned yet*),
+  filters for findings, no findings, not scanned and stale (no complete scan for two intervals), a marker for systems
+  in a queued scan and a link to their findings. New endpoint `GET /api/connectors/{id}/scan-status`.
+
 ### Changed
+- The run list of a vulnerability scan source shows how many systems were fully scanned instead of the generic
+  inventory counters.
 - *Not seen anymore* (dashboard, asset filter, map and heatmap) leaves out assets whose addresses are all dynamic:
   inside a DHCP range of their subnet or marked as DHCP. Assets with at least one static address, and assets without
   any address, are still reported.

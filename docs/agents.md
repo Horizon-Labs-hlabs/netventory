@@ -109,6 +109,12 @@ signed templates baked into its image, no code/JavaScript/headless templates, no
   create, move or describe assets: they are not used for duplicate detection, field values, *last seen* or the
   *source* filter, and they cannot be split off. Only the findings of the assets reported as fully scanned are replaced;
   assets that are unknown or outside the scope are ignored.
+- **Scanned systems:** the source page lists every system in the scope with the time of its last complete scan and
+  the open findings of this scanner (accepted CVEs excluded). *Not scanned yet* means the scanner never reported it as
+  fully scanned; *stale* means the last complete scan is older than two inventory intervals, e.g. because the system
+  was unreachable or a redirect outside `NV_SCAN_ALLOW` stopped its scan. *Scan queued* marks systems covered by a
+  pending or running `run` job. The same data is available from `GET /api/connectors/{id}/scan-status`
+  (`?q=` name or IP, `?state=findings|clean|never|stale`, at most 1000 systems per answer).
 - **Scan new assets:** when any inventory (API source or agent) creates an asset or gives one a new address inside the
   scope, Netventory queues a partial `run` job with `params.asset_ids` for that asset. While such a job is still pending,
   further assets are added to it instead of creating another job. This happens after the inventory is stored, in its own

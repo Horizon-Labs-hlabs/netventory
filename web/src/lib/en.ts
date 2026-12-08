@@ -196,6 +196,15 @@ const en: Dict = {
     title: "Velero backup", lastSuccess: "Last successful", lastRun: "Last run", reason: "Error", schedules: "Schedules", maxAge: "Max. age",
     state: { ok: "OK", partial: "Partially failed", failed: "Failed", stale: "Stale", missing: "No backup", running: "Running" },
   },
+  scan: {
+    title: "Scanned systems", search: "Name or IP", system: "System", result: "Result", lastScan: "Last complete scan",
+    clean: "No findings", never: "Not scanned yet", queued: "Scan queued", stale: "stale", showFindings: "Findings",
+    queuedCount: "{{n}} systems in the next scan",
+    filter: { all: "All in scope", findings: "With findings", clean: "No findings", never: "Not scanned", stale: "Stale" },
+    emptyScope: "No assets lie in the scope of this source. The scanner only checks known assets with an IP in the scope.",
+    more: "Showing {{shown}} of {{total}} systems – narrow down with search or filters.",
+    runStat: "{{n}} systems fully scanned", runIgnored: "{{n}} outside the scope ignored",
+  },
   vuln: {
     runStat: "{{n}} vulnerabilities", runError: "vulnerabilities not loaded",
     kicker: "Security", title: "Vulnerabilities", hint: "Known vulnerabilities (CVEs) of your systems and applications – from Wazuh (hosts), the Trivy Operator (containers) and the network scanner (netventory-vulnscan).",

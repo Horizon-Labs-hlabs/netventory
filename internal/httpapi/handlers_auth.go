@@ -319,10 +319,15 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
 	if p == nil {
 		return &apiError{http.StatusUnauthorized, "unauthenticated", "login required"}
 	}
-	writeJSON(w, 200, map[string]any{
+	out := map[string]any{
 		"id": p.UserID, "username": p.Username, "display_name": p.DisplayName, "role": p.Role,
 		"local": p.Local, "totp_enabled": p.TOTPEnabled, "mfa_pending": p.MFAPending, "must_enroll_totp": p.MustEnrollTOTP,
-	})
+	}
+	// The version only after full sign-in, not between password and code.
+	if !p.MFAPending {
+		out["version"] = s.version
+	}
+	writeJSON(w, 200, out)
 	return nil
 }
 

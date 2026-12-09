@@ -161,7 +161,10 @@ export function Layout() {
           <div className="mx-auto max-w-[1440px] px-5 py-7 lg:px-9">
             <Outlet />
           </div>
-          <footer className="px-9 pb-6 pt-2 text-center text-[11.5px] text-fg-soft">{t("footer")}</footer>
+          <footer className="px-9 pb-6 pt-2 text-center text-[11.5px] text-fg-soft">
+            {t("footer")}
+            {me?.version && <> · <span title={t("version")}>Netventory {me.version.startsWith("v") || me.version === "dev" ? me.version : `v${me.version}`}</span></>}
+          </footer>
         </main>
       </div>
       <CommandPalette open={palette} onClose={() => setPalette(false)} />

@@ -263,5 +263,6 @@ const en: Dict = {
   },
   time: { s: "{{n}} s", m: "{{n}} min", h: "{{n}} h", d: "{{n}} days" },
   footer: "© 2026 Horizon Labs · hlabs.biz",
+  version: "Installed version",
 };
 export default en;

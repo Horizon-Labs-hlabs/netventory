@@ -33,6 +33,8 @@ type Server struct {
 	loginLimiter *auth.Limiter
 	apiLimiter   *auth.Limiter
 
+	version string // build version, shown to signed-in users
+
 	setupMu    sync.Mutex
 	setupToken string
 }
@@ -45,6 +47,9 @@ func New(cfg *config.Config, db *pgxpool.Pool, box *secretbox.Box, eng *engine.E
 		apiLimiter:   auth.NewLimiter(10*time.Millisecond, 300),
 	}
 }
+
+// SetVersion sets the build version that signed-in users see in the UI.
+func (s *Server) SetVersion(v string) { s.version = v }
 
 // PrepareSetup generates a one-time setup token when no user exists yet.
 func (s *Server) PrepareSetup(ctx context.Context) error {

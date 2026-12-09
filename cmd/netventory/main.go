@@ -95,6 +95,7 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 
 	eng := engine.New(pool, box)
 	srv := httpapi.New(cfg, pool, box, eng, web.Dist())
+	srv.SetVersion(version)
 	if err := srv.PrepareSetup(ctx); err != nil {
 		return err
 	}

@@ -266,6 +266,7 @@ const de = {
   },
   time: { s: "{{n}} Sek.", m: "{{n}} Min.", h: "{{n}} Std.", d: "{{n}} Tagen" },
   footer: "© 2026 Horizon Labs · hlabs.biz",
+  version: "Installierte Version",
 };
 export default de;
 export type Dict = typeof de;

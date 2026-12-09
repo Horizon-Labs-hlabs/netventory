@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- The footer shows the installed Netventory version once you are signed in (also in `GET /api/auth/me` as
+  `version`). It is not shown on the sign-in page or between password and second factor.
+
 ## [0.10.0] – 2026-12-09
 
 ### Security

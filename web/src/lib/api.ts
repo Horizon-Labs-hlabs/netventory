@@ -55,7 +55,7 @@ export type Health = "ok" | "warn" | "crit" | "unknown" | "off";
 
 export interface Me {
   id: string; username: string; display_name: string; role: Role; local: boolean;
-  totp_enabled: boolean; mfa_pending: boolean; must_enroll_totp: boolean;
+  totp_enabled: boolean; mfa_pending: boolean; must_enroll_totp: boolean; version?: string;
 }
 
 export interface AuthConfig { local_login: boolean; providers: { id: string; name: string }[] | null; setup_required: boolean }

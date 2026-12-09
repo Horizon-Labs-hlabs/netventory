@@ -132,7 +132,7 @@ func (s *Server) handle(mux *http.ServeMux, pattern string, min role, fn handler
 				writeErr(w, r, errForbidden())
 				return
 			}
-			if p.MustEnrollTOTP && !strings.HasPrefix(r.URL.Path, "/api/me") && !strings.HasPrefix(r.URL.Path, "/api/auth") {
+			if p.MustEnrollTOTP && !mfaEnrollPath(r.URL.Path, p.TokenScope != "") {
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "totp_required", "message": "two-factor enrollment required"})
 				return
 			}
@@ -141,6 +141,26 @@ func (s *Server) handle(mux *http.ServeMux, pattern string, min role, fn handler
 			writeErr(w, r, err)
 		}
 	})
+}
+
+// sessionOnly refuses API tokens for a handler.
+func sessionOnly(fn handlerFunc) handlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		if p := principal(r); p == nil || p.TokenScope != "" {
+			return &apiError{http.StatusForbidden, "session_required", "this action needs a signed-in user, not an API token"}
+		}
+		return fn(w, r)
+	}
+}
+
+// mfaEnrollPath lists what an admin who must enroll TOTP may still reach:
+// the own account (to enroll) and sign-in/out. A token can enroll nothing,
+// so it reaches only /api/auth/.
+func mfaEnrollPath(path string, token bool) bool {
+	if strings.HasPrefix(path, "/api/auth/") {
+		return true
+	}
+	return !token && strings.HasPrefix(path, "/api/me/")
 }
 
 func (s *Server) securityHeaders(next http.Handler) http.Handler {

@@ -95,6 +95,19 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 	if id == me.UserID && ((in.Role != nil && *in.Role != "admin") || (in.Disabled != nil && *in.Disabled)) {
 		return errBad("self_lockout", "you cannot demote or disable yourself")
 	}
+	// Your own password and second factor change only on /api/me, which asks
+	// for the current password (and code): a stolen admin session or token
+	// must not turn into a permanent takeover of the account.
+	if id == me.UserID && (in.Password != nil || in.ResetTOTP) {
+		return errBad("use_profile", "change your own password and two-factor authentication in your profile")
+	}
+	// An admin reset sets a local password; OIDC accounts have none.
+	if in.Password != nil {
+		var oidc bool
+		if err := s.db.QueryRow(ctx, `SELECT oidc_provider_id IS NOT NULL FROM users WHERE id=$1`, id).Scan(&oidc); err == nil && oidc {
+			return errBad("oidc_account", "this account signs in through OIDC and has no local password")
+		}
+	}
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -151,6 +164,16 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1 AND id_hash IS DISTINCT FROM $2`, id, me.SessionHash); err != nil {
 			return err
 		}
+	}
+	// A reset of the password or the second factor means the account may be
+	// compromised: API tokens go too. Role and disabled state are read on
+	// every request, so tokens follow those changes without a reset.
+	if in.Password != nil || in.ResetTOTP {
+		n, err := revokeTokens(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		changes["tokens_revoked"] = n
 	}
 	// Keep at least one active admin.
 	var admins int

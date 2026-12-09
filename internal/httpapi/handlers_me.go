@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -39,13 +40,30 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	if _, err := s.db.Exec(ctx, `UPDATE users SET password_hash=$2, updated_at=now() WHERE id=$1`, p.UserID, nh); err != nil {
+	// One transaction: the password never changes without the revocation.
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
 		return err
 	}
-	// Invalidate all other sessions.
-	_, _ = s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1 AND id_hash <> $2`, p.UserID, p.SessionHash)
-	audit.Log(ctx, s.db, actor(r), "user.password_changed", "user", p.UserID, "", nil)
-	writeJSON(w, 200, map[string]string{"status": "ok"})
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `UPDATE users SET password_hash=$2, updated_at=now() WHERE id=$1`, p.UserID, nh); err != nil {
+		return err
+	}
+	// Invalidate all other sessions and every API token: a password change
+	// is what users do when they think the account is compromised, and a
+	// token minted by an intruder must not survive it.
+	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1 AND id_hash <> $2`, p.UserID, p.SessionHash); err != nil {
+		return err
+	}
+	tokens, err := revokeTokens(ctx, tx, p.UserID)
+	if err != nil {
+		return err
+	}
+	audit.Log(ctx, tx, actor(r), "user.password_changed", "user", p.UserID, "", map[string]any{"tokens_revoked": tokens})
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"status": "ok", "tokens_revoked": tokens})
 	return nil
 }
 
@@ -141,6 +159,12 @@ func (s *Server) revokeSessions(w http.ResponseWriter, r *http.Request) error {
 }
 
 // ------------------------------------------------------------- API tokens
+
+// revokeTokens deletes all API tokens of a user and returns how many.
+func revokeTokens(ctx context.Context, db audit.Execer, userID string) (int64, error) {
+	tag, err := db.Exec(ctx, `DELETE FROM api_tokens WHERE user_id=$1`, userID)
+	return tag.RowsAffected(), err
+}
 
 type tokenRow struct {
 	ID         string     `json:"id" db:"id"`

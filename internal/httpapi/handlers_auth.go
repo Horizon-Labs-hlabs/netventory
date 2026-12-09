@@ -156,12 +156,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 		id, role, hash string
 		hashPtr        *string
 		totp, disabled bool
-		lockedUntil    *time.Time
-		failed         int
+		locked         bool
 	)
-	err := s.db.QueryRow(ctx, `SELECT id::text, role, password_hash, totp_enabled, disabled, locked_until, failed_logins
+	// The lock is compared with the database clock, the same clock that sets it.
+	err := s.db.QueryRow(ctx, `SELECT id::text, role, password_hash, totp_enabled, disabled, COALESCE(locked_until > now(), false)
 		FROM users WHERE lower(username) = lower($1) AND oidc_provider_id IS NULL`, in.Username).
-		Scan(&id, &role, &hashPtr, &totp, &disabled, &lockedUntil, &failed)
+		Scan(&id, &role, &hashPtr, &totp, &disabled, &locked)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
@@ -169,7 +169,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 		hash = *hashPtr
 	}
 	ok := auth.VerifyPassword(hash, in.Password) // always runs argon2 (timing)
-	if id == "" || disabled || (lockedUntil != nil && lockedUntil.After(time.Now())) {
+	if id == "" || disabled || locked {
 		ok = false
 	}
 	if ok && !s.localLoginEnabled(ctx) && role != "admin" {
@@ -177,27 +177,21 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !ok {
 		if id != "" {
-			failed++
-			var lock *time.Time
-			if failed >= 5 {
-				d := time.Duration(1<<min(failed-5, 6)) * time.Minute
-				t := time.Now().Add(d)
-				lock = &t
-			}
-			_, _ = s.db.Exec(ctx, `UPDATE users SET failed_logins=$2, locked_until=COALESCE($3, locked_until) WHERE id=$1`, id, failed, lock)
+			s.loginFailed(ctx, id)
 			audit.Log(ctx, s.db, audit.Actor{UserID: id, Username: in.Username, IP: ip}, "auth.login_failed", "user", id, "", nil)
 		}
 		return errLogin
 	}
-	_, _ = s.db.Exec(ctx, `UPDATE users SET failed_logins=0, locked_until=NULL WHERE id=$1`, id)
 	if totp {
+		// The failure counter is only reset once the second factor is
+		// correct too: a known password must not reset failed TOTP codes.
 		if err := s.createSession(ctx, w, r, id, true); err != nil {
 			return err
 		}
 		writeJSON(w, 200, map[string]any{"mfa_required": true})
 		return nil
 	}
-	_, _ = s.db.Exec(ctx, `UPDATE users SET last_login_at=now() WHERE id=$1`, id)
+	_, _ = s.db.Exec(ctx, `UPDATE users SET failed_logins=0, locked_until=NULL, last_login_at=now() WHERE id=$1`, id)
 	audit.Log(ctx, s.db, audit.Actor{UserID: id, Username: in.Username, IP: ip}, "auth.login", "user", id, "local", nil)
 	if err := s.createSession(ctx, w, r, id, false); err != nil {
 		return err
@@ -222,19 +216,72 @@ func (s *Server) loginTOTP(w http.ResponseWriter, r *http.Request) error {
 		return &apiError{http.StatusTooManyRequests, "rate_limited", "too many attempts"}
 	}
 	ctx := r.Context()
+	// Every code is counted as a failure before it is checked, in the same
+	// statement that tests the lock: parallel requests cannot get more codes
+	// checked than the lock allows. A correct code resets the counter below.
+	locked, claimed, err := s.countAttempt(ctx, p.UserID)
+	if err != nil {
+		return err
+	}
+	if !claimed {
+		s.endPendingLogins(ctx, p.UserID)
+		return errLocked
+	}
 	if !s.checkTOTP(ctx, p.UserID, in.Code) {
 		audit.Log(ctx, s.db, actor(r), "auth.totp_failed", "user", p.UserID, "", nil)
+		// Once the account is locked, every pending login ends: guessing
+		// has to start over with the password after the lock.
+		if locked {
+			s.endPendingLogins(ctx, p.UserID)
+			return errLocked
+		}
 		return &apiError{http.StatusUnauthorized, "invalid_code", "invalid code"}
 	}
 	// Rotate: drop the pending session, issue a full one.
 	_, _ = s.db.Exec(ctx, `DELETE FROM sessions WHERE id_hash=$1`, p.SessionHash)
-	_, _ = s.db.Exec(ctx, `UPDATE users SET last_login_at=now() WHERE id=$1`, p.UserID)
+	_, _ = s.db.Exec(ctx, `UPDATE users SET failed_logins=0, locked_until=NULL, last_login_at=now() WHERE id=$1`, p.UserID)
 	audit.Log(ctx, s.db, actor(r), "auth.login", "user", p.UserID, "local+totp", nil)
 	if err := s.createSession(ctx, w, r, p.UserID, false); err != nil {
 		return err
 	}
 	writeJSON(w, 200, map[string]string{"status": "ok"})
 	return nil
+}
+
+// errLocked ends a pending two-factor login; the client starts over at the
+// password form, where the lock answers like a wrong password.
+var errLocked = &apiError{http.StatusUnauthorized, "login_locked", "too many failed attempts, please sign in again later"}
+
+// countAttempt raises the failure counter of an account that is not locked
+// and, from the fifth failure in a row, locks it for 1, 2, 4 … 64 minutes.
+// Counter and lock change in one statement on the database clock, so
+// parallel attempts can neither overwrite each other nor slip past a lock
+// set by a sibling (Postgres re-checks the WHERE clause on the updated row).
+// claimed is false when the account is locked already: attempts during a
+// lock are refused without extending it. locked reports a lock set now.
+func (s *Server) countAttempt(ctx context.Context, userID string) (locked, claimed bool, err error) {
+	err = s.db.QueryRow(ctx, `UPDATE users SET failed_logins = failed_logins + 1,
+			locked_until = CASE WHEN failed_logins + 1 >= 5
+				THEN now() + make_interval(mins => 1 << least(failed_logins + 1 - 5, 6))
+				ELSE locked_until END
+		WHERE id=$1 AND COALESCE(locked_until <= now(), true)
+		RETURNING failed_logins >= 5`, userID).Scan(&locked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, false, nil
+	}
+	return locked, err == nil, err
+}
+
+// loginFailed counts a wrong password (see countAttempt).
+func (s *Server) loginFailed(ctx context.Context, userID string) {
+	if _, _, err := s.countAttempt(ctx, userID); err != nil {
+		slog.Error("count failed login", "err", err)
+	}
+}
+
+// endPendingLogins deletes the user's sessions that still wait for the second factor.
+func (s *Server) endPendingLogins(ctx context.Context, userID string) {
+	_, _ = s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1 AND mfa_pending`, userID)
 }
 
 func (s *Server) checkTOTP(ctx context.Context, userID, code string) bool {
@@ -387,10 +434,11 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) error {
 		return fail("finish", err)
 	}
 	role := auth.MapRole(p, ident.Groups)
+	ctx := r.Context()
 	if role == "" {
+		s.revokeOIDCAccess(ctx, r, p.ID, ident.Subject, ident.Username)
 		return fail("no_role", errors.New("user "+ident.Username+" has no mapped group"))
 	}
-	ctx := r.Context()
 	var uid string
 	err = s.db.QueryRow(ctx, `INSERT INTO users(username, display_name, email, role, oidc_provider_id, oidc_subject, last_login_at)
 		VALUES ($1,$2,$3,$4,$5,$6, now())
@@ -412,6 +460,26 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) error {
 	}
 	http.Redirect(w, r, "/", http.StatusFound)
 	return nil
+}
+
+// revokeOIDCAccess ends the sessions and API tokens of a known OIDC account
+// whose groups no longer map to a role: leaving the IdP group must end the
+// access that was granted through it, not only block the next login.
+func (s *Server) revokeOIDCAccess(ctx context.Context, r *http.Request, providerID, subject, username string) {
+	var uid string
+	err := s.db.QueryRow(ctx, `SELECT id::text FROM users WHERE oidc_provider_id=$1 AND oidc_subject=$2`, providerID, subject).Scan(&uid)
+	if err != nil {
+		return // unknown account (or DB error): nothing was granted
+	}
+	sess, _ := s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, uid)
+	tokens, err := revokeTokens(ctx, s.db, uid)
+	if err != nil {
+		slog.Error("revoke api tokens", "err", err)
+	}
+	if sess.RowsAffected() > 0 || tokens > 0 {
+		audit.Log(ctx, s.db, audit.Actor{UserID: uid, Username: username, IP: clientIPFrom(r)}, "auth.oidc_access_revoked", "user", uid,
+			"no mapped group", map[string]any{"sessions_revoked": sess.RowsAffected(), "tokens_revoked": tokens})
+	}
 }
 
 // OIDC usernames are namespaced so they can never collide with local accounts.

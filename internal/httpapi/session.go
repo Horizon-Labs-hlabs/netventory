@@ -95,10 +95,11 @@ func (s *Server) authenticate(r *http.Request) (*Principal, error) {
 		}
 		var p Principal
 		var lastUsed *time.Time
-		err := s.db.QueryRow(ctx, `SELECT u.id::text, u.username, u.display_name, u.role, t.scope, t.last_used_at
+		err := s.db.QueryRow(ctx, `SELECT u.id::text, u.username, u.display_name, u.role, t.scope, t.last_used_at,
+				u.oidc_provider_id IS NULL, u.totp_enabled
 			FROM api_tokens t JOIN users u ON u.id = t.user_id
 			WHERE t.token_hash = $1 AND (t.expires_at IS NULL OR t.expires_at > now()) AND NOT u.disabled`,
-			auth.HashToken(tok)).Scan(&p.UserID, &p.Username, &p.DisplayName, &p.Role, &p.TokenScope, &lastUsed)
+			auth.HashToken(tok)).Scan(&p.UserID, &p.Username, &p.DisplayName, &p.Role, &p.TokenScope, &lastUsed, &p.Local, &p.TOTPEnabled)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, &apiError{http.StatusUnauthorized, "unauthenticated", "invalid or expired token"}
 		}
@@ -108,6 +109,10 @@ func (s *Server) authenticate(r *http.Request) (*Principal, error) {
 		if lastUsed == nil || time.Since(*lastUsed) > time.Minute {
 			_, _ = s.db.Exec(ctx, `UPDATE api_tokens SET last_used_at = now() WHERE token_hash = $1`, auth.HashToken(tok))
 		}
+		// The admin MFA policy covers tokens too: an admin without a second
+		// factor must not keep admin access through a token.
+		p.MustEnrollTOTP = s.mustEnrollTOTP(ctx, &p)
+		p.Local = false // tokens never count as an interactive local login
 		return &p, nil
 	}
 	c, err := r.Cookie(s.cookieName())
@@ -133,10 +138,17 @@ func (s *Server) authenticate(r *http.Request) (*Principal, error) {
 	if time.Since(lastSeen) > time.Minute {
 		_, _ = s.db.Exec(ctx, `UPDATE sessions SET last_seen_at = now() WHERE id_hash = $1`, hash)
 	}
-	if p.Local && p.Role == "admin" && !p.TOTPEnabled {
-		var enforce bool
-		_ = s.getSetting(ctx, "enforce_admin_mfa", &enforce)
-		p.MustEnrollTOTP = enforce
-	}
+	p.MustEnrollTOTP = s.mustEnrollTOTP(ctx, &p)
 	return &p, nil
+}
+
+// mustEnrollTOTP reports whether the admin MFA policy blocks p: a local admin
+// without a second factor while enforce_admin_mfa is on.
+func (s *Server) mustEnrollTOTP(ctx context.Context, p *Principal) bool {
+	if !p.Local || p.Role != "admin" || p.TOTPEnabled {
+		return false
+	}
+	var enforce bool
+	_ = s.getSetting(ctx, "enforce_admin_mfa", &enforce)
+	return enforce
 }

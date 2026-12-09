@@ -32,6 +32,10 @@ export function LoginPage() {
     if (e instanceof ApiError) {
       if (e.status === 429) return setErr(t("login.rateLimited"));
       if (e.code === "invalid_credentials" || e.code === "invalid_code") return setErr(t("login.invalid"));
+      if (e.code === "login_locked") {
+        setStep("login"); setF((v) => ({ ...v, password: "", code: "" })); void refresh();
+        return setErr(t("login.locked"));
+      }
       return setErr(e.message);
     }
     setErr(t("common.error"));

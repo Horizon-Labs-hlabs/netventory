@@ -3,14 +3,15 @@
 ## Runtime
 - Single static Go binary in `gcr.io/distroless/static-debian13:nonroot`: no shell, no package manager, UID 65532.
 - Compose runs both containers `read_only`, `cap_drop: [ALL]`, `no-new-privileges`; Postgres runs as UID 70 on an `internal` network that is not reachable from outside.
-- Secrets only via files (`*_FILE`, Docker secrets). Connector and OIDC client secrets are encrypted with AES-256-GCM (key from `NV_ENCRYPTION_KEY_FILE`, per-record context binding) and are never returned by the API.
+- Secrets only via files (`*_FILE`, Docker secrets). Connector and OIDC client secrets are encrypted with AES-256-GCM (key from `NV_ENCRYPTION_KEY_FILE`, per-record context binding) and are never returned by the API. Changing where a source sends them (base URL, Wazuh indexer URL, collector, TLS verification off, another CA) requires entering them again.
 
 ## Authentication & sessions
-- Local accounts: argon2id (64 MiB, t=3, p=2), password policy (≥ 12 chars, common-password list, no username), lockout + rate limits per account and IP, no user enumeration (constant work for unknown users).
+- Local accounts: argon2id (64 MiB, t=3, p=2), password policy (≥ 12 chars, common-password list, no username), lockout + rate limits per account and IP (wrong passwords and wrong TOTP codes count together; from the fifth failure the account is locked for 1 minute, doubling up to 64 minutes), no user enumeration (constant work for unknown users).
 - TOTP (RFC 6238) with replay protection; can be enforced for local admins.
-- OIDC: discovery, PKCE S256, state + nonce in an encrypted short-lived cookie, issuer/audience/expiry checks, group → role mapping, local login can be disabled (admins keep break-glass access).
-- Sessions server-side, only the SHA-256 hash of the 256-bit token is stored; cookie `__Host-nv_session` (HttpOnly, Secure, SameSite=Strict); idle and absolute timeouts; all other sessions are revoked on password change.
-- API tokens `nv_…` (256 bit), hashed, scope read/write, expiry; tokens cannot mint tokens.
+- OIDC: discovery, PKCE S256, state + nonce in an encrypted short-lived cookie, issuer/audience/expiry checks, group → role mapping (a known user whose groups no longer map to a role loses sessions and API tokens at the next sign-in attempt), local login can be disabled (admins keep break-glass access).
+- Sessions server-side, only the SHA-256 hash of the 256-bit token is stored; cookie `__Host-nv_session` (HttpOnly, Secure, SameSite=Strict); idle and absolute timeouts; all other sessions and all API tokens of the user are revoked on password change (also when an admin resets the password or the second factor, and when `netventory create-admin` resets an existing account).
+- API tokens `nv_…` (256 bit), hashed, scope read/write, expiry; tokens cannot mint tokens and cannot change users, OIDC providers or settings (that needs a signed-in admin). *Require 2FA for admins* applies to tokens of local admins as well.
+- Your own password and second factor change only in the profile, with the current password (and code); admins cannot reset their own through the user administration.
 - First admin: one-time setup token printed to the container log.
 
 ## HTTP
@@ -25,6 +26,7 @@
 - CSV export neutralises formula injection (`=`, `+`, `-`, `@`, tab, CR).
 
 ## Connectors
+- The DNS service check (manual records and records from sources or agents) never connects to loopback, link-local (cloud metadata) or multicast addresses; records from sources are validated before they are stored.
 - Read-only credentials recommended per system (PVEAuditor, vCenter read-only role, Checkmk read-only automation user, Wazuh read-only policy).
 - TLS verification on by default, custom CA per connector, no redirects followed, response bodies capped at 64 MiB, timeouts per call.
 - The browser never talks to the source systems; the UI only shows cached data.

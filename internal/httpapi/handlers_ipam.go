@@ -501,6 +501,22 @@ func (s *Server) savePrefix(w http.ResponseWriter, r *http.Request) error {
 			return errConflict("prefix_scanned", fmt.Sprintf("subnet is scanned by agent source %s and %s – remove it there first", strings.Join(names, ", "), terr))
 		}
 	}
+	// Scan sources follow the prefix's current CIDR, and only admins may
+	// decide what an agent scans: an editor must not move a scan to another
+	// network by editing the subnet.
+	if roleLevel(principal(r).Role) < roleAdmin {
+		var moved bool
+		if err := s.db.QueryRow(ctx, `SELECT cidr <> $2::cidr FROM prefixes WHERE id=$1`, id, in.CIDR).Scan(&moved); err != nil {
+			return err
+		}
+		if moved {
+			if names, err := s.scansUsingPrefix(ctx, id); err != nil {
+				return err
+			} else if len(names) > 0 {
+				return &apiError{http.StatusForbidden, "prefix_scanned_admin", fmt.Sprintf("subnet is scanned by agent source %s – only an admin can change its network", strings.Join(names, ", "))}
+			}
+		}
+	}
 	tag, err := s.db.Exec(ctx, `UPDATE prefixes SET cidr=$2::cidr, vrf_id=$3, vlan_id=$4, site_id=$5, purpose=$6, gateway=$7::inet, status=$8, is_pool=$9, description=$10, updated_at=now() WHERE id=$1`,
 		id, in.CIDR, nullable(in.VRFID), nullable(in.VLANID), nullable(in.SiteID), in.Purpose, nullable(in.Gateway), in.Status, in.IsPool, in.Description)
 	if err != nil {

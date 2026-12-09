@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { VULNSCAN, agentCanRun, get, isAgentKind, post, put, type Agent, type Connector, type Prefix, type VRF } from "../lib/api";
+import { ApiError, VULNSCAN, agentCanRun, get, isAgentKind, post, put, type Agent, type Connector, type Prefix, type VRF } from "../lib/api";
 import { errMsg } from "../lib/util";
 import { Button, ErrorBox, Field, Modal, Toggle, toast } from "./ui";
 
@@ -100,7 +100,9 @@ export function ConnectorForm({ open, onClose, connector, onSaved, preset }: { o
       await qc.invalidateQueries({ queryKey: ["connectors"] });
       await qc.invalidateQueries({ queryKey: ["connector", r.id] });
       toast.ok(t("common.saved")); setSecret({}); onSaved?.(r.id); onClose();
-    } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+    } catch (e) {
+      setErr(e instanceof ApiError && e.code === "credentials_required" ? t("sources.credentialsRequired") : errMsg(e));
+    } finally { setBusy(false); }
   };
 
   return (

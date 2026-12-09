@@ -233,7 +233,7 @@ func DoJSON(c *http.Client, req *http.Request, out any) error {
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.Do(req) //nolint:gosec // G704: target URL is configured by an admin; that is the purpose of a connector
 	if err != nil {
-		return err
+		return redactURLError(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body := io.LimitReader(resp.Body, maxBody)
@@ -281,4 +281,24 @@ func UsefulIP(s string) bool {
 	}
 	ip := net.ParseIP(s)
 	return ip != nil && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !ip.IsUnspecified() && !ip.IsMulticast()
+}
+
+// redactURLError removes the query from the URL in a transport error. Some
+// APIs (Pi-hole v5) take the credential as a query parameter, and the error
+// text ends up in logs and in the run history. The wrapped cause stays, so
+// errors.Is (timeouts, cancellation) still works.
+func redactURLError(err error) error {
+	var ue *url.Error
+	if !errors.As(err, &ue) {
+		return err
+	}
+	u, perr := url.Parse(ue.URL)
+	if perr != nil {
+		return &url.Error{Op: ue.Op, URL: "(invalid URL)", Err: ue.Err}
+	}
+	if u.RawQuery == "" && u.User == nil {
+		return err
+	}
+	u.RawQuery, u.ForceQuery, u.User = "", false, nil
+	return &url.Error{Op: ue.Op, URL: u.String(), Err: ue.Err}
 }

@@ -28,14 +28,14 @@ func (e *Engine) syncDNS(ctx context.Context, connectorID string, ds connector.D
 	defer func() { _ = tx.Rollback(ctx) }()
 	n := 0
 	for _, r := range recs {
-		if r.Name == "" || r.Value == "" || len(r.Name) > 253 || len(r.Value) > 253 {
-			continue
-		}
-		if r.Type != "A" && r.Type != "AAAA" && r.Type != "CNAME" {
+		// The value decides what the server probes, and a source (an agent
+		// in particular) is not trusted: only well-formed records are kept.
+		name, value, ok := dnscheck.NormRecord(r.Name, r.Type, r.Value)
+		if !ok {
 			continue
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO dns_records(connector_id, name, type, value) VALUES ($1,$2,$3,$4)
-			ON CONFLICT (connector_id, name, type, value) DO UPDATE SET last_seen_at=now()`, connectorID, r.Name, r.Type, r.Value); err != nil {
+			ON CONFLICT (connector_id, name, type, value) DO UPDATE SET last_seen_at=now()`, connectorID, name, r.Type, value); err != nil {
 			return 0, err
 		}
 		n++

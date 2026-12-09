@@ -5,11 +5,13 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strconv"
 	"testing"
 )
 
 func TestProbe(t *testing.T) {
+	allowLocal(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }))
 	defer srv.Close()
 	host, ps, _ := net.SplitHostPort(srv.Listener.Addr().String())
@@ -35,6 +37,7 @@ func TestProbe(t *testing.T) {
 }
 
 func TestHTTPProbe(t *testing.T) {
+	allowLocal(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }))
 	defer srv.Close()
 	host, ps, _ := net.SplitHostPort(srv.Listener.Addr().String())
@@ -52,4 +55,11 @@ func TestResolveMismatch(t *testing.T) {
 	if r.ResolveState != "mismatch" || len(r.Resolved) == 0 {
 		t.Fatalf("localhost: %+v", r)
 	}
+}
+
+// allowLocal lets a test probe its own httptest server on 127.0.0.1.
+func allowLocal(t *testing.T) {
+	t.Helper()
+	allowed = func(netip.Addr) bool { return true }
+	t.Cleanup(func() { allowed = Probeable })
 }

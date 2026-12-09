@@ -6,6 +6,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Security
+- Wrong two-factor codes now count toward the account lock like wrong passwords. From the fifth failure in a row the
+  account is locked (1 minute, doubling up to 64 minutes) and every pending two-factor login ends. A correct password
+  no longer resets the counter before the second factor is checked. Before, a known password allowed unlimited code
+  guessing at the rate limit of about ten codes a minute.
+- Counter and lock change in one SQL statement on the database clock, so parallel attempts can no longer overwrite
+  each other or get more codes checked than the lock allows. Attempts during a lock are refused without extending it.
+- Changing your own password deletes all your API tokens as well as your other sessions. An admin resetting a user's
+  password or two-factor authentication deletes that user's API tokens too, and so does `netventory create-admin`
+  when it resets an existing account (it also ends the account's sessions and now refuses OIDC accounts).
+- An OIDC user whose groups no longer map to a role loses their sessions and API tokens at the next sign-in attempt,
+  not only the new sign-in.
+- An admin can no longer set their own password or reset their own two-factor authentication through the user
+  administration; that needs the profile, which asks for the current password (and code). An admin password reset for
+  an OIDC account is refused instead of being logged as done.
+- *Require 2FA for admins* covers API tokens too: a local admin without two-factor authentication cannot use the API
+  with a token while the setting is on. The exemption for enrolling no longer lets `/api/merge-candidates` through.
+- Creating, changing or deleting users and OIDC providers and changing settings needs a signed-in admin; API tokens
+  are refused (`session_required`). Before, an admin token could create a new admin with a password.
+- Stored credentials of a data source are not sent to a new place without entering them again: changing the base URL,
+  the Wazuh indexer URL or the collector, turning TLS verification off or setting another CA needs all stored
+  credentials again (`credentials_required`).
+- DNS records from data sources and agents are validated like manual ones (name, address family, CNAME target). The
+  DNS service check no longer connects to loopback, link-local (cloud metadata) or multicast addresses, also when a
+  name resolves to one; such records show the service check as skipped.
+- Only admins can change the network of a subnet that an agent scan source uses: the scan follows the subnet, so an
+  editor could otherwise move it to another network.
+- Data source errors no longer contain the query string of the request URL. Pi-hole v5 takes the API token as a query
+  parameter, so a timeout or connection error put the token into logs and the run history.
+
 ## [0.9.0] – 2026-12-08
 
 ### Added

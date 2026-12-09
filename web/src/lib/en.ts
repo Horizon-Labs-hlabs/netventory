@@ -22,7 +22,7 @@ const en: Dict = {
   login: {
     title: "Welcome back.", subtitle: "Sign in to see your environment.", username: "Username", password: "Password",
     submit: "Sign in", or: "or", sso: "Continue with {{name}}", totpTitle: "Second factor", totpHint: "Enter the 6-digit code from your authenticator app.",
-    code: "Code", verify: "Verify", invalid: "Wrong username or password.", rateLimited: "Too many attempts. Please wait a moment.",
+    code: "Code", verify: "Verify", invalid: "Wrong username or password.", locked: "Too many failed sign-in attempts. Sign in again in a few minutes.", rateLimited: "Too many attempts. Please wait a moment.",
     oidcError: "Single sign-on did not work.", oidcNoRole: "Your account has no Netventory role. Please contact your admin.",
     hero: "Servers, VMs, clients, network, subnets and VLANs – in one place, kept current by your data sources.",
     localDisabled: "Local sign-in is disabled.",
@@ -124,7 +124,7 @@ const en: Dict = {
     kind: "Kind", url: "URL", verifyTLS: "Verify TLS certificate", verifyTLSOff: "Certificate verification is off. Better add the CA.", ca: "Custom CA (PEM)",
     invInterval: "Inventory every (sec)", statusInterval: "Status every (sec)", test: "Test connection", sync: "Sync now",
     syncing: "Syncing …", lastInventory: "Last inventory", lastStatus: "Last status", records: "Objects", runs: "Recent runs",
-    ok: "Connection OK", failed: "Connection failed", secretSet: "stored – leave empty to keep", empty: "No data sources connected yet.",
+    ok: "Connection OK", failed: "Connection failed", secretSet: "stored – leave empty to keep", credentialsRequired: "The address, collector or TLS settings changed: enter the credentials again so they are not sent to a new place unchecked.", empty: "No data sources connected yet.",
     kinds: { agent_netscan: "Network scan (agent)", agent_snmp: "SNMP (agent)", agent_vulnscan: "Vulnerability scan (agent)", proxmox: "Proxmox VE", vcenter: "VMware vCenter", checkmk: "Checkmk", wazuh: "Wazuh", rancher: "Rancher", pihole: "Pi-hole" },
     kindHint: {
       agent_netscan: "A netventory-agent inside the target network scans the ranges (ping, TCP ports, MAC and vendor from the ARP table, reverse DNS). Discovered hosts become assets. At most /16 per range.",
@@ -253,7 +253,7 @@ const en: Dict = {
   },
   profile: {
     title: "My account", password: "Change password", current: "Current password", newPw: "New password", change: "Change password",
-    changed: "Password changed. Other sessions were signed out.", totp: "Two-factor authentication", totpOn: "2FA is active.",
+    changed: "Password changed. Other sessions were signed out and your API tokens deleted.", totp: "Two-factor authentication", totpOn: "2FA is active.",
     totpOff: "2FA is not active. Protect your account with an authenticator app.", totpSetup: "Set up 2FA",
     totpScan: "Add this key to your authenticator app (or open the link on your phone), then enter the code.",
     totpEnable: "Enable", totpDisable: "Disable 2FA", totpRequired: "Your admin requires 2FA. Set it up now to continue.",

@@ -21,7 +21,7 @@ const de = {
   login: {
     title: "Willkommen zurück.", subtitle: "Melde dich an, um deine Umgebung zu sehen.", username: "Benutzername", password: "Passwort",
     submit: "Anmelden", or: "oder", sso: "Weiter mit {{name}}", totpTitle: "Zweiter Faktor", totpHint: "Gib den 6-stelligen Code aus deiner Authenticator-App ein.",
-    code: "Code", verify: "Bestätigen", invalid: "Benutzername oder Passwort falsch.", rateLimited: "Zu viele Versuche. Warte kurz.",
+    code: "Code", verify: "Bestätigen", invalid: "Benutzername oder Passwort falsch.", locked: "Zu viele fehlgeschlagene Anmeldeversuche. Melde dich in ein paar Minuten neu an.", rateLimited: "Zu viele Versuche. Warte kurz.",
     oidcError: "Die Anmeldung über Single Sign-on hat nicht geklappt.", oidcNoRole: "Dein Konto hat keine Netventory-Rolle. Wende dich an deinen Admin.",
     hero: "Server, VMs, Clients, Netzwerk, Subnetze und VLANs – an einem Ort, aktuell gehalten von deinen Datenquellen.",
     localDisabled: "Lokale Anmeldung ist deaktiviert.",
@@ -124,7 +124,7 @@ const de = {
     kind: "Art", url: "URL", verifyTLS: "TLS-Zertifikat prüfen", verifyTLSOff: "Zertifikatsprüfung ist aus. Hinterlege lieber die CA.", ca: "Eigene CA (PEM)",
     invInterval: "Inventar alle (Sek.)", statusInterval: "Status alle (Sek.)", test: "Verbindung testen", sync: "Jetzt synchronisieren",
     syncing: "Synchronisiert …", lastInventory: "Letztes Inventar", lastStatus: "Letzter Status", records: "Objekte", runs: "Letzte Läufe",
-    ok: "Verbindung OK", failed: "Verbindung fehlgeschlagen", secretSet: "gespeichert – leer lassen, um beizubehalten", empty: "Noch keine Datenquellen verbunden.",
+    ok: "Verbindung OK", failed: "Verbindung fehlgeschlagen", secretSet: "gespeichert – leer lassen, um beizubehalten", credentialsRequired: "Adresse, Collector oder TLS-Einstellungen wurden geändert: Gib die Zugangsdaten erneut ein, damit sie nicht ungeprüft an ein neues Ziel gehen.", empty: "Noch keine Datenquellen verbunden.",
     kinds: { agent_netscan: "Netzwerkscan (Agent)", agent_snmp: "SNMP (Agent)", agent_vulnscan: "Schwachstellen-Scan (Agent)", proxmox: "Proxmox VE", vcenter: "VMware vCenter", checkmk: "Checkmk", wazuh: "Wazuh", rancher: "Rancher", pihole: "Pi-hole" },
     kindHint: {
       agent_netscan: "Ein netventory-agent im Zielnetz scannt die Bereiche (Ping, TCP-Ports, MAC und Hersteller aus der ARP-Tabelle, Reverse-DNS). Gefundene Hosts werden zu Assets. Maximal /16 pro Bereich.",
@@ -256,7 +256,7 @@ const de = {
   },
   profile: {
     title: "Mein Konto", password: "Passwort ändern", current: "Aktuelles Passwort", newPw: "Neues Passwort", change: "Passwort ändern",
-    changed: "Passwort geändert. Andere Sitzungen wurden abgemeldet.", totp: "Zwei-Faktor-Authentifizierung", totpOn: "2FA ist aktiv.",
+    changed: "Passwort geändert. Andere Sitzungen wurden abgemeldet und deine API-Tokens gelöscht.", totp: "Zwei-Faktor-Authentifizierung", totpOn: "2FA ist aktiv.",
     totpOff: "2FA ist nicht aktiv. Schütze dein Konto mit einer Authenticator-App.", totpSetup: "2FA einrichten",
     totpScan: "Füge diesen Schlüssel in deiner Authenticator-App hinzu (oder öffne den Link auf deinem Smartphone) und gib danach den Code ein.",
     totpEnable: "Aktivieren", totpDisable: "2FA deaktivieren", totpRequired: "Dein Admin verlangt 2FA. Richte sie jetzt ein, um weiterzumachen.",

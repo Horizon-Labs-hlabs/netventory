@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -194,6 +195,11 @@ func (s *Server) saveConnector(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
+	if id != "" {
+		if err := s.checkSecretTarget(ctx, id, &in); err != nil {
+			return err
+		}
+	}
 	cfg, _ := json.Marshal(engine.ConnectorConfig{VerifyTLS: in.VerifyTLS, CAPEM: in.CAPEM, Options: in.Options})
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -334,4 +340,47 @@ func (s *Server) isAgentSource(ctx context.Context, id string) (bool, error) {
 	var agent bool
 	err := s.db.QueryRow(ctx, `SELECT agent_id IS NOT NULL FROM connectors WHERE id=$1`, id).Scan(&agent)
 	return agent, err
+}
+
+// checkSecretTarget refuses to send stored credentials to a new place without
+// entering them again. Otherwise anyone who can edit a source (or holds an
+// admin session or token for a moment) could point it at their own host, or
+// at an agent they control, and receive the plaintext credentials on the
+// next test or sync. "New place" is a changed address (base URL or Wazuh
+// indexer URL), another collector, TLS verification turned off or a new CA.
+func (s *Server) checkSecretTarget(ctx context.Context, id string, in *connectorInput) error {
+	var (
+		baseURL, agentID string
+		cfg              engine.ConnectorConfig
+		sealed           []byte
+	)
+	if err := s.db.QueryRow(ctx, `SELECT base_url, config, COALESCE(agent_id::text, ''), secret FROM connectors WHERE id=$1`, id).
+		Scan(&baseURL, &cfg, &agentID, &sealed); err != nil {
+		return err
+	}
+	if sealed == nil {
+		return nil
+	}
+	moved := baseURL != in.BaseURL || agentID != in.AgentID ||
+		(cfg.VerifyTLS && !in.VerifyTLS) ||
+		(in.CAPEM != "" && in.CAPEM != cfg.CAPEM) ||
+		cfg.Options["indexer_url"] != in.Options["indexer_url"]
+	if !moved {
+		return nil
+	}
+	stored := map[string]string{}
+	if plain, err := s.box.Open(sealed, "connector:"+id); err == nil {
+		_ = json.Unmarshal(plain, &stored)
+	}
+	var missing []string
+	for k, v := range stored {
+		if v != "" && in.Secret[k] == "" {
+			missing = append(missing, k)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	sort.Strings(missing)
+	return errBad("credentials_required", "the source now points somewhere else: enter the credentials again ("+strings.Join(missing, ", ")+")")
 }

@@ -53,8 +53,8 @@ export function UsersPage() {
                       <td className="whitespace-nowrap text-right">
                         <div className="flex justify-end gap-1">
                           {locked && <Button size="sm" variant="ghost" icon={<Unlock size={13} />} onClick={() => upd(u, { unlock: true })}>{t("admin.unlock")}</Button>}
-                          {!u.provider && <Button size="sm" variant="ghost" icon={<KeyRound size={13} />} onClick={() => { setErr(null); setNewPw(""); setPw(u); }}>{t("admin.setPassword")}</Button>}
-                          {u.totp_enabled && <Button size="sm" variant="ghost" icon={<ShieldOff size={13} />} onClick={() => upd(u, { reset_totp: true })}>{t("admin.resetTOTP")}</Button>}
+                          {!u.provider && u.id !== me?.id && <Button size="sm" variant="ghost" icon={<KeyRound size={13} />} onClick={() => { setErr(null); setNewPw(""); setPw(u); }}>{t("admin.setPassword")}</Button>}
+                          {u.totp_enabled && u.id !== me?.id && <Button size="sm" variant="ghost" icon={<ShieldOff size={13} />} onClick={() => upd(u, { reset_totp: true })}>{t("admin.resetTOTP")}</Button>}
                           {u.id !== me?.id && <Button size="sm" variant="ghost" onClick={() => upd(u, { disabled: !u.disabled })}>{u.disabled ? t("admin.enable") : t("admin.disable")}</Button>}
                           {u.id !== me?.id && <button className="px-1 text-fg-soft hover:text-crit" onClick={async () => { if (await confirm.ask(t("common.confirmDelete"))) { await del(`/users/${u.id}`).catch((e) => toast.err(errMsg(e))); void refresh(); } }}><Trash2 size={14} /></button>}
                         </div>

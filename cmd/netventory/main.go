@@ -21,8 +21,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"netventory/internal/audit"
 	"netventory/internal/auth"
 	"netventory/internal/config"
 	"netventory/internal/db"
@@ -192,12 +194,48 @@ func createAdmin(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return err
 	}
-	_, err = pool.Exec(ctx, `INSERT INTO users(username, display_name, password_hash, role) VALUES ($1,$1,$2,'admin')
-		ON CONFLICT (lower(username)) DO UPDATE SET password_hash=EXCLUDED.password_hash, role='admin', disabled=false, failed_logins=0, locked_until=NULL`, username, hash)
-	if err == nil {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// OIDC accounts are left alone: they have no local password.
+	var id string
+	var existed bool
+	err = tx.QueryRow(ctx, `INSERT INTO users(username, display_name, password_hash, role) VALUES ($1,$1,$2,'admin')
+		ON CONFLICT (lower(username)) DO UPDATE SET password_hash=EXCLUDED.password_hash, role='admin', disabled=false, failed_logins=0, locked_until=NULL
+		WHERE users.oidc_provider_id IS NULL
+		RETURNING id::text, xmax <> 0`, username, hash).Scan(&id, &existed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("%s is an OIDC account; reset it at the identity provider", username)
+	}
+	if err != nil {
+		return err
+	}
+	if existed {
+		// This is the break-glass reset for a locked or compromised account:
+		// end every session and API token, like a password reset in the UI.
+		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM api_tokens WHERE user_id=$1`, id); err != nil {
+			return err
+		}
+	}
+	action := "user.created"
+	if existed {
+		action = "user.reset"
+	}
+	audit.Log(ctx, tx, audit.Actor{Username: "create-admin (CLI)"}, action, "user", id, username, map[string]any{"role": "admin", "via": "cli"})
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	if existed {
+		fmt.Fprintln(os.Stderr, "admin", username, "reset; all sessions and API tokens of the account were revoked")
+	} else {
 		fmt.Fprintln(os.Stderr, "admin", username, "ready")
 	}
-	return err
+	return nil
 }
 
 func insecureLocal() http.RoundTripper {

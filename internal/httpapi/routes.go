@@ -137,16 +137,18 @@ func (s *Server) routes(mux *http.ServeMux) {
 	a("POST /api/agent/v1/results/{id}", agentMaxResults, s.agentResults)
 	a("POST /api/agent/v1/jobs/{id}/result", agentMaxBody, s.agentJobResult)
 
-	// administration
+	// administration – changes to identities and security settings need a
+	// signed-in admin, not an API token: a token could otherwise create a new
+	// admin with a password and so escape "tokens cannot mint tokens".
 	h("GET /api/users", roleAdmin, s.listUsers)
-	h("POST /api/users", roleAdmin, s.createUser)
-	h("PATCH /api/users/{id}", roleAdmin, s.updateUser)
-	h("DELETE /api/users/{id}", roleAdmin, s.deleteUser)
+	h("POST /api/users", roleAdmin, sessionOnly(s.createUser))
+	h("PATCH /api/users/{id}", roleAdmin, sessionOnly(s.updateUser))
+	h("DELETE /api/users/{id}", roleAdmin, sessionOnly(s.deleteUser))
 	h("GET /api/oidc-providers", roleAdmin, s.listProviders)
-	h("POST /api/oidc-providers", roleAdmin, s.createProvider)
-	h("PUT /api/oidc-providers/{id}", roleAdmin, s.updateProvider)
-	h("DELETE /api/oidc-providers/{id}", roleAdmin, s.deleteProvider)
+	h("POST /api/oidc-providers", roleAdmin, sessionOnly(s.createProvider))
+	h("PUT /api/oidc-providers/{id}", roleAdmin, sessionOnly(s.updateProvider))
+	h("DELETE /api/oidc-providers/{id}", roleAdmin, sessionOnly(s.deleteProvider))
 	h("GET /api/settings", roleViewer, s.getSettings)
-	h("PUT /api/settings", roleAdmin, s.putSettings)
+	h("PUT /api/settings", roleAdmin, sessionOnly(s.putSettings))
 	h("GET /api/audit", roleAdmin, s.listAudit)
 }

@@ -28,7 +28,10 @@ export function ProfilePage() {
 
   const changePw = async () => {
     setPwErr(null);
-    try { await post("/me/password", pw); setPw({ current: "", new: "" }); toast.ok(t("profile.changed")); } catch (e) { setPwErr(errMsg(e)); }
+    try {
+      await post("/me/password", pw); setPw({ current: "", new: "" }); toast.ok(t("profile.changed"));
+      void qc.invalidateQueries({ queryKey: ["tokens"] }); // the server deleted them
+    } catch (e) { setPwErr(errMsg(e)); }
   };
   const startTotp = async () => { setTotpErr(null); try { setTotp(await post("/me/totp/setup")); } catch (e) { setTotpErr(errMsg(e)); } };
   const enableTotp = async () => {

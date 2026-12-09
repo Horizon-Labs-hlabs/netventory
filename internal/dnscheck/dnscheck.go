@@ -121,11 +121,18 @@ func (r *Result) probe(ctx context.Context, host, sni string, port *int) {
 		}
 		ports = []int{*port}
 	}
+	if a, err := netip.ParseAddr(host); err == nil && !allowed(a) {
+		r.ServiceState, r.ServiceDetail = "skipped", errNotProbeable.Error()
+		return
+	}
 	for _, p := range ports {
 		addr := net.JoinHostPort(host, strconv.Itoa(p))
-		d := net.Dialer{Timeout: dialTimeout}
-		c, err := d.DialContext(ctx, "tcp", addr)
+		c, err := dialer().DialContext(ctx, "tcp", addr)
 		if err != nil {
+			if errors.Is(err, errNotProbeable) {
+				r.ServiceState, r.ServiceDetail = "skipped", errNotProbeable.Error()
+				return
+			}
 			continue
 		}
 		_ = c.Close()
@@ -152,9 +159,9 @@ func (r *Result) httpProbe(ctx context.Context, host, name string, port int) {
 func (r *Result) httpProbeScheme(ctx context.Context, host, name string, port int, scheme string) {
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
-			d := net.Dialer{Timeout: dialTimeout}
-			return d.DialContext(ctx, network, net.JoinHostPort(host, strconv.Itoa(port)))
+			return dialer().DialContext(ctx, network, net.JoinHostPort(host, strconv.Itoa(port)))
 		},
+		Proxy: nil, // probe the target itself, never through a proxy
 		// Reachability is checked even with an invalid certificate; the
 		// certificate state is evaluated below and reported as a warning.
 		TLSClientConfig:   &tls.Config{InsecureSkipVerify: true, ServerName: name, MinVersion: tls.VersionTLS12}, //nolint:gosec // see comment above

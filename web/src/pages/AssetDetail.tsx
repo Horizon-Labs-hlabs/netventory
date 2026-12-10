@@ -13,8 +13,10 @@ import { AssetVulnsTab } from "./Vulnerabilities";
 import {
   Badge, Button, Card, Copy, Empty, ErrorBox, Field, HealthBadge, HealthDot, KV, Modal, PageHeader, SourceChip, Spinner, Tabs, TypeIcon, toast, useConfirm, IpScopeBadge } from "../components/ui";
 import { AssetDnsCard, IpDnsCell } from "../components/DnsLinks";
+import { AssetCostsTab } from "../components/AssetCosts";
+import { useMoney } from "../lib/costs";
 
-type Tab = "overview" | "network" | "monitoring" | "vulns" | "relations" | "sources" | "history";
+type Tab = "overview" | "network" | "monitoring" | "vulns" | "costs" | "relations" | "sources" | "history";
 
 export function AssetDetailPage() {
   const { id = "" } = useParams();
@@ -23,6 +25,7 @@ export function AssetDetailPage() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>("overview");
+  const money = useMoney();
   const [edit, setEdit] = useState(false);
   const [merge, setMerge] = useState(false);
   const confirm = useConfirm();
@@ -62,6 +65,7 @@ export function AssetDetailPage() {
           {a.primary_internal_ip && <span className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-0.5 text-[12.5px]"><span className="text-[10.5px] font-semibold uppercase tracking-wider text-fg-soft">{t("asset.internal")}</span><Copy text={a.primary_internal_ip} /></span>}
           {a.primary_external_ip && <span className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-0.5 text-[12.5px]"><span className="text-[10.5px] font-semibold uppercase tracking-wider text-fg-soft">{t("asset.external")}</span><Copy text={a.primary_external_ip} /></span>}
           {a.environment && <Badge>{t("field.environment")}: {a.environment}</Badge>}
+          {a.cost_monthly != null && <button onClick={() => setTab("costs")}><Badge>{t("costs.perMonthShort", { v: money(a.cost_monthly) })}</Badge></button>}
           {a.url && <a href={a.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-[12.5px] hover:border-brand hover:text-brand">{a.url.replace(/^https?:\/\//, "")} <ExternalLink size={11} /></a>}
           {a.sources.map((s) => <SourceChip key={s} kind={s} full />)}
           {a.last_seen_at && <span className="text-[12px] text-fg-soft">{t("common.lastSeen")} {ago(a.last_seen_at)}</span>}
@@ -79,6 +83,7 @@ export function AssetDetailPage() {
         { id: "network", label: t("asset.network"), badge: <Count n={d.ips.length} /> },
         { id: "monitoring", label: t("asset.monitoring"), badge: monRecords.length > 0 ? <HealthDot h={worst(monRecords.map((r) => r.status_state))} pulse={false} size={8} /> : undefined },
         { id: "vulns", label: t("nav.vulns"), badge: vulnTotal > 0 ? <span className={cx("rounded-full px-1.5 text-[10.5px] font-semibold", a.vulns![0] > 0 ? "bg-crit text-white" : "bg-soft text-fg-soft")}>{vulnTotal}</span> : undefined },
+        { id: "costs", label: t("costs.tab") },
         { id: "relations", label: t("asset.relations"), badge: <Count n={d.relations.length} /> },
         { id: "sources", label: t("asset.sourcesTab"), badge: <Count n={d.records.length} /> },
         { id: "history", label: t("asset.history") },
@@ -92,6 +97,7 @@ export function AssetDetailPage() {
         )
       )}
       {tab === "vulns" && <AssetVulnsTab assetId={id} />}
+      {tab === "costs" && <AssetCostsTab assetId={id} />}
       {tab === "relations" && <RelationsTab d={d} onRefresh={refresh} />}
       {tab === "sources" && <SourcesTab d={d} onRefresh={refresh} />}
       {tab === "history" && <HistoryTab id={id} />}

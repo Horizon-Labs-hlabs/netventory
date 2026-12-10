@@ -1,0 +1,21 @@
+{
+ "meta": {
+  "pagination": {
+   "last_page": 1,
+   "next_page": null,
+   "page": 1,
+   "per_page": 50,
+   "previous_page": null,
+   "total_entries": 1
+  }
+ },
+ "zones": [
+  {
+   "id": 701,
+   "mode": "primary",
+   "name": "example.com",
+   "status": "ok",
+   "ttl": 3600
+  }
+ ]
+}

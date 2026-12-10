@@ -31,7 +31,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const pages: Item[] = useMemo(() => [
     ["/", t("nav.dashboard")], ["/assets", t("nav.assets")], ["/applications", t("nav.applications")], ["/vulnerabilities", t("nav.vulns")], ["/dns", t("nav.dns")], ["/ipam", t("nav.prefixes")], ["/ipam/addresses", t("nav.addresses")],
     ["/ipam/vlans", t("nav.vlans")], ["/ipam/vrfs", t("nav.vrfs")], ["/sites", t("nav.sites")], ["/map", t("nav.map")], ["/heatmap", t("nav.heatmap")],
-    ["/sources", t("nav.sources")], ["/merge", t("nav.merge")], ["/profile", t("nav.profile")], ["/admin/users", t("nav.users")],
+    ["/sources", t("nav.sources")], ["/merge", t("nav.merge")], ["/costs", t("nav.costs")], ["/profile", t("nav.profile")], ["/admin/users", t("nav.users")],
     ["/admin/settings", t("nav.settings")], ["/admin/audit", t("nav.audit")],
   ].map(([to, title]) => ({ key: "p" + to, icon: <ArrowRight size={15} />, title, to })), [t]);
 

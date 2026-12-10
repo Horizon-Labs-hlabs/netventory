@@ -23,7 +23,7 @@ and small to mid-sized IT teams. It answers the everyday questions in one place:
 - *Is it healthy, monitored, backed up and patched?*
 
 Instead of yet another spreadsheet that is outdated after a week, Netventory **pulls its data from the systems you already
-run** – Proxmox VE, VMware vCenter, Checkmk, Wazuh, Rancher/Kubernetes and Pi-hole – merges duplicates into one asset and
+run** – Proxmox VE, VMware vCenter, Checkmk, Wazuh, Rancher/Kubernetes, Pi-hole and Hetzner Cloud – merges duplicates into one asset and
 shows what needs attention. Where no API exists, a small **agent** scans the network and polls switches, firewalls and NAS
 devices over SNMP – also in branch offices and segments the server cannot reach – and an optional scanner checks devices
 without a security agent for known CVEs. It ships as a single ~30 MB container next to PostgreSQL.
@@ -81,6 +81,15 @@ without a security agent for known CVEs. It ships as a single ~30 MB container n
   audited risk acceptance. CVEs reported by Wazuh and confirmed by the scanner are marked *Confirmed (network)*.
 - **Velero backup check** for Kubernetes applications: failed, partial or outdated backups are flagged.
 - **Coverage gaps**: servers without monitoring, systems without a security agent, assets no source reports any more.
+- **Cloud hygiene** for Hetzner: servers without firewall, admin ports open to the world, unused IPs and volumes,
+  orphaned snapshots, expiring certificates, unhealthy load-balancer targets and publicly readable buckets.
+
+### Costs and cost planning
+- **Cost per resource** from Hetzner list prices: per month and accrued so far, per asset and in the asset list.
+- An **own price** per asset overrides the list price (for older contracts).
+- **Cost planning** (hidden by default, open it from ⌘K or *Settings*): budgets per year and category (hardware,
+  software, cloud, subscriptions, other), fixed and variable cost items assigned to assets with a share, and a
+  monthly view of planned and actual costs. Net by default, gross with VAT on request.
 
 ### DNS inventory
 - Local DNS records (A, AAAA, CNAME) from **Pi-hole** plus your own entries.
@@ -197,6 +206,7 @@ are never returned by the API. The UI never queries the source systems live – 
 | Checkmk 2.4+ | automation user, read-only role | hosts, addresses, labels | host state, service counts, open problems, ack/downtime |
 | Wazuh 4.x | API user with read-only policy (+ optional indexer user) | agents, hardware serial, OS, interfaces/IPs, CVE findings (indexer) | agent state, keepalive, SCA score, vulnerabilities |
 | Rancher 2.7+ / Kubernetes | API token of a user with read-only access to the clusters | clusters, nodes (system UUID, IPs), applications, Trivy `VulnerabilityReports` | cluster state, node readiness, workload readiness, Velero backups |
+| Hetzner Cloud | API token with *Read* permission (+ optional S3 keys for buckets) | servers (IPv4/IPv6, primary and floating IPs, private networks, firewalls), volumes, load balancers, networks, firewalls, certificates, snapshots, Storage Boxes, DNS zones → DNS inventory, Object Storage buckets with usage; list prices per resource | power state, rescue mode, firewall rules, backups, traffic, certificate expiry, load-balancer health, public buckets |
 | Pi-hole v6 (v5 legacy) | web or app password (v5: API token) | local DNS records → DNS inventory | name resolution, service probe |
 | Network scan (via agent) | none – a [netventory-agent](https://github.com/Horizon-Labs-hlabs/netventory-agent) inside the network | live hosts, MAC + vendor, reverse DNS, open TCP ports | host up/down |
 | SNMP (via agent) | SNMP v2c community or v3 user (read-only) | switches, firewalls, Synology/QNAP NAS, custom OIDs: model, serial, firmware, interfaces, LLDP neighbours | reachability, ports, disks/RAID |
@@ -208,6 +218,15 @@ If Velero runs in a cluster, every application is checked against the Velero `Ba
 (and label selector): a failed newest backup turns the app critical, a partial or older-than-26 h backup a warning.
 By default a backup is only *required* for apps with a StatefulSet (`backup_check`: `stateful` | `all` | `off`).
 The read-only role needs `get`/`list` on `velero.io` `backups` and `schedules`.
+
+**Hetzner Cloud:** create one API token per project with the **Read** permission only (Cloud Console → project →
+Security → API tokens); Netventory never needs *Read & Write*. The same token also reads Storage Boxes from
+`api.hetzner.com`. Object Storage has no API of its own: for bucket sizes add S3 credentials (Object Storage → S3
+credentials) – they are optional, kept encrypted like the token and should be keys made only for Netventory. The
+*resources* option limits what is read (servers always). Costs are **list prices** from `/pricing` and the server
+types (hourly, capped at the monthly price); Object Storage uses €6.49 per month including 1 TB plus €6.47 per
+further TB (options `s3_price_base`, `s3_price_tb`). Months before Netventory first saw a resource are estimated from
+its creation date. Older contracts may be cheaper – set an own price on the asset.
 
 ### Agents
 
@@ -264,7 +283,7 @@ relations – and adds automatic discovery from the tools you already use. It do
 DCIM depth.
 
 **Does Netventory change anything in my systems?**
-No. All connectors only read. Netventory never writes to Proxmox, vCenter, Checkmk, Wazuh, Rancher or Pi-hole, and SNMP is
+No. All connectors only read. Netventory never writes to Proxmox, vCenter, Checkmk, Wazuh, Rancher, Pi-hole or Hetzner, and SNMP is
 only used for GET/GETNEXT/GETBULK. Note that a **network scan** actively sends ICMP echo requests and TCP connection
 attempts to the configured ranges, and the **vulnerability scanner** sends real requests that probe for known CVEs –
 tell your security team before the first scan, as an IDS will likely flag it.

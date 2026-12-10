@@ -1,0 +1,121 @@
+{
+ "pricing": {
+  "currency": "EUR",
+  "floating_ip": {
+   "price_monthly": {
+    "gross": "3.5700000000000000",
+    "net": "3.0000000000"
+   }
+  },
+  "floating_ips": [
+   {
+    "prices": [
+     {
+      "location": "fsn1",
+      "price_monthly": {
+       "gross": "3.5700000000000000",
+       "net": "3.0000000000"
+      }
+     },
+     {
+      "location": "nbg1",
+      "price_monthly": {
+       "gross": "3.5700000000000000",
+       "net": "3.0000000000"
+      }
+     },
+     {
+      "location": "hel1",
+      "price_monthly": {
+       "gross": "3.5700000000000000",
+       "net": "3.0000000000"
+      }
+     }
+    ],
+    "type": "ipv4"
+   },
+   {
+    "prices": [
+     {
+      "location": "fsn1",
+      "price_monthly": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     },
+     {
+      "location": "nbg1",
+      "price_monthly": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     },
+     {
+      "location": "hel1",
+      "price_monthly": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     }
+    ],
+    "type": "ipv6"
+   }
+  ],
+  "image": {
+   "price_per_gb_month": {
+    "gross": "0.0170170000000000",
+    "net": "0.0143000000"
+   }
+  },
+  "primary_ips": [
+   {
+    "prices": [
+     {
+      "location": "fsn1",
+      "price_hourly": {
+       "gross": "0.0009520000000000",
+       "net": "0.0008000000"
+      },
+      "price_monthly": {
+       "gross": "0.5950000000000000",
+       "net": "0.5000000000"
+      }
+     },
+     {
+      "location": "nbg1",
+      "price_hourly": {
+       "gross": "0.0009520000000000",
+       "net": "0.0008000000"
+      },
+      "price_monthly": {
+       "gross": "0.5950000000000000",
+       "net": "0.5000000000"
+      }
+     },
+     {
+      "location": "hel1",
+      "price_hourly": {
+       "gross": "0.0009520000000000",
+       "net": "0.0008000000"
+      },
+      "price_monthly": {
+       "gross": "0.5950000000000000",
+       "net": "0.5000000000"
+      }
+     }
+    ],
+    "type": "ipv4"
+   }
+  ],
+  "server_backup": {
+   "percentage": "20.0000000000"
+  },
+  "vat_rate": "19.000000",
+  "volume": {
+   "price_per_gb_month": {
+    "gross": "0.0680680000000000",
+    "net": "0.0572000000"
+   }
+  }
+ }
+}

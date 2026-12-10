@@ -424,9 +424,10 @@ func (e *Engine) ingestInventory(ctx context.Context, c *connRow, recs []connect
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	type stored struct {
-		id      string
-		assetID *string
-		rec     connector.Record
+		id        string
+		assetID   *string
+		rec       connector.Record
+		firstSeen time.Time
 	}
 	byExt := map[string]*stored{}
 	ids := make([]string, 0, len(recs))
@@ -441,8 +442,13 @@ func (e *Engine) ingestInventory(ctx context.Context, c *connRow, recs []connect
 		st := &stored{rec: r}
 		if err := tx.QueryRow(ctx, `INSERT INTO source_records(connector_id, external_id, data) VALUES ($1,$2,$3)
 			ON CONFLICT (connector_id, external_id) DO UPDATE SET data=EXCLUDED.data, gone=false, last_seen_at=now()
-			RETURNING id::text, asset_id::text`, id, r.ExternalID, data).Scan(&st.id, &st.assetID); err != nil {
+			RETURNING id::text, asset_id::text, first_seen_at`, id, r.ExternalID, data).Scan(&st.id, &st.assetID, &st.firstSeen); err != nil {
 			return err
+		}
+		if r.Cost != nil {
+			if err := storeAccruals(ctx, tx, st.id, Accruals(r.Cost, st.firstSeen, time.Now())); err != nil {
+				return err
+			}
 		}
 		byExt[r.ExternalID] = st
 		ids = append(ids, st.id)

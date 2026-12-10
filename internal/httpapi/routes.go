@@ -63,6 +63,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	h("DELETE /api/assets/{id}/hidden-ips", roleEditor, s.unhideIP)
 	h("GET /api/assets/{id}/vulnerabilities", roleViewer, s.assetVulns)
 	h("GET /api/assets/{id}/dns", roleViewer, s.assetDNS)
+	h("GET /api/assets/{id}/costs", roleViewer, s.assetCosts)
+	h("PUT /api/assets/{id}/cost-override", roleEditor, s.setCostOverride)
 	h("DELETE /api/interfaces/{id}", roleEditor, s.deleteInterface)
 	h("POST /api/relations", roleEditor, s.createRelation)
 	h("DELETE /api/relations/{id}", roleEditor, s.deleteRelation)
@@ -75,6 +77,15 @@ func (s *Server) routes(mux *http.ServeMux) {
 	h("GET /api/vulnerabilities/{cve}", roleViewer, s.getVuln)
 	h("POST /api/vulnerabilities/{cve}/accept", roleEditor, s.acceptVuln)
 	h("DELETE /api/vulnerabilities/{cve}/accept", roleEditor, s.unacceptVuln)
+
+	// costs and cost planning
+	h("GET /api/costs", roleViewer, s.costOverview)
+	h("GET /api/costs/resources", roleViewer, s.costResources)
+	h("GET /api/cost-items", roleViewer, s.listCostItems)
+	h("POST /api/cost-items", roleEditor, s.saveCostItem)
+	h("PUT /api/cost-items/{id}", roleEditor, s.saveCostItem)
+	h("DELETE /api/cost-items/{id}", roleEditor, s.deleteCostItem)
+	h("PUT /api/budgets", roleEditor, s.putBudgets)
 
 	// DNS inventory
 	h("GET /api/dns", roleViewer, s.listDNS)

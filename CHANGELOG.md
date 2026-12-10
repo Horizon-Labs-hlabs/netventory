@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- **Hetzner Cloud data source.** Reads servers with IPv4/IPv6, primary and floating IPs, location, type, image,
+  private networks and firewalls, plus volumes, load balancers, networks, firewalls, certificates, snapshots, Storage
+  Boxes, DNS zones (into the DNS inventory) and – with optional S3 credentials – Object Storage buckets with their
+  size. The *resources* option chooses what is read. Use a token with the *Read* permission only.
+- **Hetzner alerts** on the dashboard and per asset: servers without firewall, admin ports (SSH, RDP, databases …)
+  open to the world, firewalls not applied, powered-off servers, rescue mode, missing backups, deprecated types or
+  images, traffic above 80 %, detached volumes, unassigned IPs, orphaned snapshots, expiring or expired certificates,
+  unhealthy load-balancer targets and publicly readable buckets. The asset list filters by finding (`?finding=`).
+- **Costs per resource.** Sources can report list prices; Hetzner does so for servers (with backups, IPs and
+  snapshots), volumes, load balancers, IPs, Storage Boxes and buckets. Netventory books them per month (hourly up to
+  the monthly price) and shows the monthly and accrued cost in a new *Costs* tab of the asset and as an optional
+  column in the asset list (sortable, filter `?costs=1`). Editors can set an own monthly price per asset.
+- **Cost planning** at `/costs`: budgets per year and category, fixed and variable cost items (monthly, quarterly,
+  yearly or one-off) assigned to assets with a share, a monthly chart of planned and actual costs and a list of all
+  priced cloud resources. It is not in the menu by default – open it from ⌘K or *Settings*, or switch on *Show cost
+  planning in the menu*. Settings also choose net or gross display, the VAT rate and the currency. Viewers can read,
+  editors can change.
+
 ## [0.10.1] – 2026-12-09
 
 ### Added

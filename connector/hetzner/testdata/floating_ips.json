@@ -1,0 +1,39 @@
+{
+ "floating_ips": [
+  {
+   "blocked": false,
+   "created": "2026-03-01T00:00:00Z",
+   "description": "",
+   "dns_ptr": [],
+   "home_location": {
+    "city": "Falkenstein",
+    "country": "DE",
+    "description": "Falkenstein DC Park 1",
+    "id": 1,
+    "latitude": 50.47612,
+    "longitude": 12.370071,
+    "name": "fsn1",
+    "network_zone": "eu-central"
+   },
+   "id": 301,
+   "ip": "203.0.113.200",
+   "labels": {},
+   "name": "spare-ip",
+   "protection": {
+    "delete": false
+   },
+   "server": null,
+   "type": "ipv4"
+  }
+ ],
+ "meta": {
+  "pagination": {
+   "last_page": 1,
+   "next_page": null,
+   "page": 1,
+   "per_page": 50,
+   "previous_page": null,
+   "total_entries": 1
+  }
+ }
+}

@@ -55,6 +55,8 @@ type assetRow struct {
 	Environment  string          `json:"environment" db:"environment"`
 	URL          string          `json:"url" db:"url"`
 	Vulns        []int32         `json:"vulns" db:"vulns"`
+	CostMonthly  *float64        `json:"cost_monthly" db:"cost_monthly"`
+	CostOverride *float64        `json:"cost_override" db:"cost_override"`
 }
 
 const assetSelect = `SELECT a.id::text, a.name, a.type, a.status, a.hostname, a.fqdn, a.vendor, a.model, a.serial, a.os, a.os_version,
@@ -63,7 +65,7 @@ const assetSelect = `SELECT a.id::text, a.name, a.type, a.status, a.hostname, a.
 	a.locked_fields, a.last_seen_at, a.created_at, a.updated_at,
 	asset_primary_ip(a.id) AS primary_ip, asset_primary_ip_scope(a.id, false) AS primary_internal_ip,
 	asset_primary_ip_scope(a.id, true) AS primary_external_ip, asset_health(a.id) AS health, asset_sources(a.id) AS sources,
-	a.environment, a.url, asset_vuln_counts(a.id) AS vulns
+	a.environment, a.url, asset_vuln_counts(a.id) AS vulns, asset_cost_monthly(a.id)::float8 AS cost_monthly, a.cost_override::float8 AS cost_override
 	FROM assets a LEFT JOIN sites st ON st.id=a.site_id`
 
 var sortColumns = map[string]string{
@@ -72,6 +74,7 @@ var sortColumns = map[string]string{
 	"ip": "asset_primary_ip(a.id)::inet", "last_seen": "a.last_seen_at", "updated": "a.updated_at",
 	"health": "array_position(ARRAY['off','ok','unknown','warn','crit'], asset_health(a.id))", "warranty": "a.warranty_end",
 	"environment": "lower(a.environment)",
+	"cost":        "asset_cost_monthly(a.id)",
 	"vulns":       "(asset_vuln_counts(a.id))[1]*1000000 + (asset_vuln_counts(a.id))[2]*1000 + (asset_vuln_counts(a.id))[3]",
 }
 
@@ -143,6 +146,12 @@ func (s *Server) listAssets(w http.ResponseWriter, r *http.Request) error {
 	if v := q.Get("missing_source"); v != "" {
 		add(`NOT (? = ANY(asset_sources(a.id))) AND a.status='active' AND a.type IN ('server','vm','hypervisor')`, v)
 	}
+	if v := q.Get("finding"); v != "" {
+		add(`EXISTS(SELECT 1 FROM source_records sr CROSS JOIN LATERAL jsonb_array_elements(`+findingsArray+`) f WHERE sr.asset_id=a.id AND NOT sr.gone AND f->>'code' = ?)`, v)
+	}
+	if q.Get("costs") == "1" {
+		where = append(where, "asset_cost_monthly(a.id) IS NOT NULL")
+	}
 	if v := q.Get("prefix"); v != "" {
 		add(`EXISTS(SELECT 1 FROM ip_addresses i JOIN prefixes p ON i.address <<= p.cidr AND i.vrf_id IS NOT DISTINCT FROM p.vrf_id WHERE i.asset_id=a.id AND p.id=?::uuid)`, v)
 	}
@@ -191,6 +200,10 @@ func (s *Server) listAssets(w http.ResponseWriter, r *http.Request) error {
 	writeJSON(w, 200, map[string]any{"total": total, "items": rows})
 	return nil
 }
+
+// findingsArray is the findings list of a source record (sr) as a JSON array,
+// empty when the record has none.
+const findingsArray = `CASE WHEN jsonb_typeof(sr.status_details->'findings') = 'array' THEN sr.status_details->'findings' ELSE '[]'::jsonb END`
 
 func escapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)

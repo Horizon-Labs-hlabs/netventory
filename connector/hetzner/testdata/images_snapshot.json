@@ -1,0 +1,46 @@
+{
+ "images": [
+  {
+   "bound_to": null,
+   "created": "2026-05-01T00:00:00Z",
+   "created_from": {
+    "id": 101,
+    "name": "web-1"
+   },
+   "description": "before-upgrade",
+   "disk_size": 40,
+   "id": 601,
+   "image_size": 2.5,
+   "labels": {},
+   "os_flavor": "ubuntu",
+   "status": "available",
+   "type": "snapshot"
+  },
+  {
+   "bound_to": null,
+   "created": "2025-12-01T00:00:00Z",
+   "created_from": {
+    "id": 999,
+    "name": "old-server"
+   },
+   "description": "",
+   "disk_size": 80,
+   "id": 602,
+   "image_size": 10,
+   "labels": {},
+   "os_flavor": "debian",
+   "status": "available",
+   "type": "snapshot"
+  }
+ ],
+ "meta": {
+  "pagination": {
+   "last_page": 1,
+   "next_page": null,
+   "page": 1,
+   "per_page": 50,
+   "previous_page": null,
+   "total_entries": 1
+  }
+ }
+}

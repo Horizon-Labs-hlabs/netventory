@@ -12,6 +12,7 @@ export const SCHEMA: Record<string, { secrets: string[]; options: string[] }> = 
   wazuh: { secrets: ["username", "password", "indexer_username", "indexer_password"], options: ["vrf_id", "indexer_url", "dashboard_url"] },
   pihole: { secrets: ["password"], options: ["dns_server"] },
   rancher: { secrets: ["token"], options: ["vrf_id", "clusters", "exclude_namespaces", "backup_check", "backup_max_age_hours"] },
+  hetzner: { secrets: ["token", "s3_access_key", "s3_secret_key"], options: ["resources", "vrf_id", "s3_locations", "s3_endpoint", "s3_price_base", "s3_price_tb", "bucket_max_objects"] },
   agent_netscan: { secrets: [], options: ["targets", "prefix_ids", "exclude", "ports", "rate", "concurrency", "vrf_id"] },
   agent_snmp: { secrets: ["community", "v3_user", "v3_auth_proto", "v3_auth_pass", "v3_priv_proto", "v3_priv_pass"],
     options: ["hosts", "version", "profile", "port", "timeout", "retries", "type", "vendor", "custom_oids", "vrf_id"] },
@@ -19,6 +20,9 @@ export const SCHEMA: Record<string, { secrets: string[]; options: string[] }> = 
 };
 const VULN_SEVERITIES = ["info", "low", "medium", "high", "critical"];
 const VULN_INTERVAL = 7 * 86400;
+// Hetzner resource groups besides servers (empty option = all of them).
+const HETZNER_RESOURCES = ["volumes", "load_balancers", "networks", "firewalls", "ips", "certificates", "snapshots", "storage_boxes", "buckets", "dns"];
+const HETZNER_URL = "https://api.hetzner.cloud/v1";
 const SNMP_PROFILES = ["auto", "switch", "firewall", "synology", "qnap", "custom"];
 const AUTH_PROTOS = ["SHA", "SHA256", "SHA512", "SHA224", "SHA384", "MD5"];
 const PRIV_PROTOS = ["AES", "AES256", "AES192", "AES256C", "AES192C", "DES"];
@@ -32,6 +36,7 @@ const PLACEHOLDER: Record<string, string> = {
   templates: "cve, default-login, exposure", tags: "dmz, prod",
   hosts: "10.0.0.2\nsw-core.example.lan", port: "161", timeout: "5", retries: "1", vendor: "",
   custom_oids: '[{"name":"temperature","oid":"1.3.6.1.4.1.99.1.0","mode":"get"}]',
+  s3_locations: "fsn1, nbg1, hel1", s3_endpoint: "https://{location}.your-objectstorage.com", s3_price_base: "6.49", s3_price_tb: "6.47", bucket_max_objects: "1000000",
 };
 // Example base URLs – the most common mistake is the Wazuh dashboard instead of its API.
 const URL_EXAMPLE: Record<string, string> = {
@@ -41,8 +46,9 @@ const URL_EXAMPLE: Record<string, string> = {
   wazuh: "https://wazuh-manager.example.com:55000",
   rancher: "https://rancher.example.com",
   pihole: "https://pihole.example.com",
+  hetzner: HETZNER_URL,
 };
-const SECRET_PLAIN = new Set(["token_id", "username", "indexer_username", "v3_user"]);
+const SECRET_PLAIN = new Set(["token_id", "username", "indexer_username", "v3_user", "s3_access_key"]);
 
 export type ConnectorPreset = { kind: string; name?: string; options?: Record<string, string> };
 
@@ -56,7 +62,7 @@ export function ConnectorForm({ open, onClose, connector, onSaved, preset }: { o
   const agents = useQuery({ queryKey: ["agents"], queryFn: () => get<Agent[]>("/agents"), enabled: open });
   const prefixes = useQuery({ queryKey: ["prefixes"], queryFn: () => get<Prefix[]>("/prefixes"), enabled: open && (kind === "agent_netscan" || vulnscan) });
   const [f, setF] = useState({
-    name: connector?.name ?? preset?.name ?? "", base_url: connector?.base_url ?? "", verify_tls: connector?.config.verify_tls ?? true, ca_pem: connector?.config.ca_pem ?? "",
+    name: connector?.name ?? preset?.name ?? "", base_url: connector?.base_url ?? (preset?.kind === "hetzner" ? HETZNER_URL : ""), verify_tls: connector?.config.verify_tls ?? true, ca_pem: connector?.config.ca_pem ?? "",
     enabled: connector?.enabled ?? true, inventory_interval: connector?.inventory_interval ?? (preset?.kind === VULNSCAN ? VULN_INTERVAL : 3600),
     status_interval: connector?.status_interval ?? (preset?.kind === "agent_netscan" ? 600 : 120),
     agent_id: connector?.agent_id ?? "",
@@ -70,6 +76,14 @@ export function ConnectorForm({ open, onClose, connector, onSaved, preset }: { o
     setKindRaw(k);
     if (k === VULNSCAN && f.inventory_interval < 86400) setF({ ...f, inventory_interval: VULN_INTERVAL });
     if (k !== VULNSCAN && kind === VULNSCAN && f.inventory_interval === VULN_INTERVAL) setF({ ...f, inventory_interval: 3600 });
+    // Hetzner: the public API and a status run every 5 minutes (3600 requests per hour are allowed).
+    if (k === "hetzner") setF((p) => ({ ...p, base_url: p.base_url || HETZNER_URL, status_interval: p.status_interval === 120 ? 300 : p.status_interval }));
+    if (k !== "hetzner" && kind === "hetzner") setF((p) => ({ ...p, base_url: p.base_url === HETZNER_URL ? "" : p.base_url, status_interval: p.status_interval === 300 ? 120 : p.status_interval }));
+  };
+  const pickedResources = opts.resources ? opts.resources.split(/[\s,;]+/).filter(Boolean) : HETZNER_RESOURCES;
+  const toggleResource = (r: string) => {
+    const next = pickedResources.includes(r) ? pickedResources.filter((x) => x !== r) : [...pickedResources, r];
+    setOpts({ ...opts, resources: HETZNER_RESOURCES.every((x) => next.includes(x)) ? "" : HETZNER_RESOURCES.filter((x) => next.includes(x)).join(",") || "none" });
   };
   const sch = SCHEMA[kind];
   // Only agents that announced the capability for this kind (and the agent already set, so an edit never loses it).
@@ -140,7 +154,7 @@ export function ConnectorForm({ open, onClose, connector, onSaved, preset }: { o
             </Field>
           </>}
           {visibleSecrets.map((k) => (
-            <Field key={k} label={t(`sources.secret.${k}`)} hint={connector?.has_secret ? t("sources.secretSet") : undefined}>
+            <Field key={k} label={kind === "hetzner" ? t(`sources.secretHetzner.${k}`) : t(`sources.secret.${k}`)} hint={connector?.has_secret ? t("sources.secretSet") : undefined}>
               {k === "v3_auth_proto" || k === "v3_priv_proto" ? (
                 <select className="input" value={secret[k] ?? ""} onChange={(e) => setSecret({ ...secret, [k]: e.target.value })}>
                   <option value="">{connector?.has_secret ? t("sources.keep") : "–"}</option>
@@ -154,8 +168,17 @@ export function ConnectorForm({ open, onClose, connector, onSaved, preset }: { o
           ))}
           {sch.options.map((k) => (
             <Field key={k} label={optLabel(k)} hint={k === "scan_new_assets" ? t("sources.scanNewHint") : undefined}
-              className={MULTILINE.has(k) || k === "prefix_ids" || k === "asset_types" ? "md:col-span-2" : undefined}>
-              {k === "asset_types" ? (
+              className={MULTILINE.has(k) || k === "prefix_ids" || k === "asset_types" || k === "resources" ? "md:col-span-2" : undefined}>
+              {k === "resources" ? (
+                <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg border border-line p-2">
+                  <label className="flex items-center gap-1.5 text-[12.5px] text-fg-soft"><input type="checkbox" checked disabled />{t("sources.hetznerRes.servers")}</label>
+                  {HETZNER_RESOURCES.map((r) => (
+                    <label key={r} className="flex cursor-pointer items-center gap-1.5 text-[12.5px]">
+                      <input type="checkbox" checked={pickedResources.includes(r)} onChange={() => toggleResource(r)} />{t(`sources.hetznerRes.${r}`)}
+                    </label>
+                  ))}
+                </div>
+              ) : k === "asset_types" ? (
                 <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg border border-line p-2">
                   {SCAN_TYPES.map((ty) => (
                     <label key={ty} className="flex cursor-pointer items-center gap-1.5 text-[12.5px]">

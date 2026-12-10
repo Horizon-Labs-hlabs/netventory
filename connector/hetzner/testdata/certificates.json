@@ -1,0 +1,39 @@
+{
+ "certificates": [
+  {
+   "certificate": "",
+   "created": "2026-09-20T00:00:00Z",
+   "domain_names": [
+    "www.example.com"
+   ],
+   "fingerprint": "",
+   "id": 501,
+   "labels": {},
+   "name": "www-cert",
+   "not_valid_after": "2026-12-20T00:00:00Z",
+   "not_valid_before": "2026-09-20T00:00:00Z",
+   "status": {
+    "error": null,
+    "issuance": "completed",
+    "renewal": "unavailable"
+   },
+   "type": "managed",
+   "used_by": [
+    {
+     "id": 401,
+     "type": "load_balancer"
+    }
+   ]
+  }
+ ],
+ "meta": {
+  "pagination": {
+   "last_page": 1,
+   "next_page": null,
+   "page": 1,
+   "per_page": 50,
+   "previous_page": null,
+   "total_entries": 1
+  }
+ }
+}

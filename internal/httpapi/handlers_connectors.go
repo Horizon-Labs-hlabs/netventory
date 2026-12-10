@@ -21,6 +21,7 @@ var connectorSchema = map[string]struct{ secrets, options []string }{
 	"wazuh":   {[]string{"username", "password", "indexer_username", "indexer_password"}, []string{"vrf_id", "indexer_url", "dashboard_url"}},
 	"pihole":  {[]string{"password"}, []string{"dns_server"}},
 	"rancher": {[]string{"token"}, []string{"vrf_id", "clusters", "exclude_namespaces", "backup_check", "backup_max_age_hours"}},
+	"hetzner": {[]string{"token", "s3_access_key", "s3_secret_key"}, []string{"vrf_id", "resources", "s3_locations", "s3_endpoint", "s3_price_base", "s3_price_tb", "bucket_max_objects"}},
 	// Collected by a netventory-agent (see handlers_agents.go).
 	"agent_netscan": {[]string{}, []string{"vrf_id", "targets", "prefix_ids", "exclude", "ports", "rate", "concurrency"}},
 	"agent_snmp": {[]string{"community", "v3_user", "v3_auth_proto", "v3_auth_pass", "v3_priv_proto", "v3_priv_pass"},
@@ -155,6 +156,11 @@ func (in *connectorInput) validate() error {
 		if (k == "indexer_url" || k == "dashboard_url") && v != "" {
 			if _, err := connector.ParseBaseURL(v); err != nil {
 				return errBad("invalid_url", k+": "+err.Error())
+			}
+		}
+		if k == "s3_endpoint" && v != "" {
+			if _, err := connector.ParseBaseURL(strings.ReplaceAll(v, "{location}", "fsn1")); err != nil || !strings.Contains(v, "{location}") {
+				return errBad("invalid_url", "s3_endpoint: https://…{location}… expected")
 			}
 		}
 	}
@@ -346,8 +352,9 @@ func (s *Server) isAgentSource(ctx context.Context, id string) (bool, error) {
 // entering them again. Otherwise anyone who can edit a source (or holds an
 // admin session or token for a moment) could point it at their own host, or
 // at an agent they control, and receive the plaintext credentials on the
-// next test or sync. "New place" is a changed address (base URL or Wazuh
-// indexer URL), another collector, TLS verification turned off or a new CA.
+// next test or sync. "New place" is a changed address (base URL, Wazuh
+// indexer URL or S3 endpoint), another collector, TLS verification turned
+// off or a new CA.
 func (s *Server) checkSecretTarget(ctx context.Context, id string, in *connectorInput) error {
 	var (
 		baseURL, agentID string
@@ -364,7 +371,8 @@ func (s *Server) checkSecretTarget(ctx context.Context, id string, in *connector
 	moved := baseURL != in.BaseURL || agentID != in.AgentID ||
 		(cfg.VerifyTLS && !in.VerifyTLS) ||
 		(in.CAPEM != "" && in.CAPEM != cfg.CAPEM) ||
-		cfg.Options["indexer_url"] != in.Options["indexer_url"]
+		cfg.Options["indexer_url"] != in.Options["indexer_url"] ||
+		cfg.Options["s3_endpoint"] != in.Options["s3_endpoint"]
 	if !moved {
 		return nil
 	}

@@ -4,9 +4,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
   AppWindow, AtSign, Boxes, RadioTower, Cable, Combine, Globe, Grid3x3, Languages, LayoutDashboard, LogOut, MapPin, Menu, Moon, Network, PlugZap, ScrollText,
-  Search, ShieldAlert, Settings, Share2, Sun, SunMoon, UserCog, UserRound, Users, Waypoints, X,
+  Search, ShieldAlert, Settings, Share2, Sun, SunMoon, UserCog, UserRound, Users, Wallet, Waypoints, X,
 } from "lucide-react";
-import { get, post } from "../lib/api";
+import { get, post, type Settings as AppSettings } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { setLanguage } from "../lib/i18n";
 import { cx, getTheme, setTheme, type Theme } from "../lib/util";
@@ -47,6 +47,7 @@ export function Layout() {
   const [palette, setPalette] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [theme, setThemeState] = useState<Theme>(getTheme());
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => get<AppSettings>("/settings"), staleTime: 60_000 });
   const dash = useQuery({ queryKey: ["dashboard"], queryFn: () => get<{ counts: { candidates: number } }>("/dashboard"), staleTime: 30_000 });
 
   useEffect(() => {
@@ -99,6 +100,7 @@ export function Layout() {
           <Item to="/applications" icon={<AppWindow size={17} />}>{t("nav.applications")}</Item>
           <Item to="/sites" icon={<MapPin size={17} />}>{t("nav.sites")}</Item>
           <Item to="/merge" icon={<Combine size={17} />} badge={dash.data?.counts.candidates}>{t("nav.merge")}</Item>
+          {settings.data?.costs_in_nav && <Item to="/costs" icon={<Wallet size={17} />}>{t("nav.costs")}</Item>}
         </Group>
         <Group label={t("nav.ipam")}>
           <Item to="/ipam" end icon={<Network size={17} />}>{t("nav.prefixes")}</Item>

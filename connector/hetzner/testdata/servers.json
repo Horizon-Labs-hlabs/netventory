@@ -1,0 +1,868 @@
+{
+ "meta": {
+  "pagination": {
+   "last_page": 1,
+   "next_page": null,
+   "page": 1,
+   "per_page": 50,
+   "previous_page": null,
+   "total_entries": 5
+  }
+ },
+ "servers": [
+  {
+   "backup_window": null,
+   "created": "2025-11-17T09:49:11Z",
+   "id": 101,
+   "image": {
+    "architecture": "x86",
+    "bound_to": null,
+    "created": "2025-12-19T09:04:13Z",
+    "created_from": null,
+    "deleted": null,
+    "deprecation": null,
+    "description": "openSUSE Leap 16",
+    "disk_size": 5,
+    "id": 342262088,
+    "image_size": null,
+    "labels": {},
+    "name": "opensuse-16",
+    "os_flavor": "opensuse",
+    "os_version": "16",
+    "protection": {
+     "delete": false
+    },
+    "rapid_deploy": true,
+    "status": "available",
+    "type": "system"
+   },
+   "included_traffic": 21990232555520,
+   "ingoing_traffic": 4393045000,
+   "iso": null,
+   "labels": {},
+   "load_balancers": [],
+   "location": {
+    "city": "Falkenstein",
+    "country": "DE",
+    "description": "Falkenstein DC Park 1",
+    "id": 1,
+    "latitude": 50.47612,
+    "longitude": 12.370071,
+    "name": "fsn1",
+    "network_zone": "eu-central"
+   },
+   "locked": false,
+   "name": "web-1",
+   "outgoing_traffic": 319785000,
+   "placement_group": null,
+   "primary_disk_size": 80,
+   "private_net": [
+    {
+     "alias_ips": [],
+     "ip": "172.31.99.3",
+     "mac_address": "2001:db8:2::",
+     "network": 102
+    }
+   ],
+   "protection": {
+    "delete": false,
+    "rebuild": false
+   },
+   "public_net": {
+    "firewalls": [
+     {
+      "id": 101,
+      "status": "applied"
+     },
+     {
+      "id": 112,
+      "status": "applied"
+     },
+     {
+      "id": 113,
+      "status": "applied"
+     }
+    ],
+    "floating_ips": [],
+    "ipv4": {
+     "blocked": false,
+     "dns_ptr": "",
+     "id": 101,
+     "ip": "203.0.113.1"
+    },
+    "ipv6": {
+     "blocked": false,
+     "dns_ptr": [],
+     "id": 102,
+     "ip": "2001:db8:1::/64"
+    }
+   },
+   "rescue_enabled": false,
+   "server_type": {
+    "architecture": "x86",
+    "category": "cost_optimized",
+    "cores": 4,
+    "cpu_type": "shared",
+    "deprecation": null,
+    "description": "CX 33",
+    "disk": 80,
+    "id": 115,
+    "locations": [
+     {
+      "available": false,
+      "deprecation": null,
+      "id": 1,
+      "name": "fsn1",
+      "recommended": false
+     },
+     {
+      "available": false,
+      "deprecation": null,
+      "id": 2,
+      "name": "nbg1",
+      "recommended": false
+     },
+     {
+      "available": false,
+      "deprecation": null,
+      "id": 3,
+      "name": "hel1",
+      "recommended": false
+     }
+    ],
+    "memory": 8,
+    "name": "cx33",
+    "prices": [
+     {
+      "included_traffic": 21990232555520,
+      "location": "fsn1",
+      "price_hourly": {
+       "gross": "0.0161840000000000",
+       "net": "0.0136000000"
+      },
+      "price_monthly": {
+       "gross": "10.1031000000000000",
+       "net": "8.4900000000"
+      },
+      "price_per_tb_traffic": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     },
+     {
+      "included_traffic": 21990232555520,
+      "location": "hel1",
+      "price_hourly": {
+       "gross": "0.0161840000000000",
+       "net": "0.0136000000"
+      },
+      "price_monthly": {
+       "gross": "10.1031000000000000",
+       "net": "8.4900000000"
+      },
+      "price_per_tb_traffic": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     },
+     {
+      "included_traffic": 21990232555520,
+      "location": "nbg1",
+      "price_hourly": {
+       "gross": "0.0161840000000000",
+       "net": "0.0136000000"
+      },
+      "price_monthly": {
+       "gross": "10.1031000000000000",
+       "net": "8.4900000000"
+      },
+      "price_per_tb_traffic": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     }
+    ],
+    "storage_type": "local"
+   },
+   "status": "running",
+   "volumes": []
+  },
+  {
+   "backup_window": "14-18",
+   "created": "2025-11-17T13:50:04Z",
+   "id": 102,
+   "image": {
+    "architecture": "x86",
+    "bound_to": null,
+    "created": "2022-08-24T14:08:55Z",
+    "created_from": null,
+    "deleted": "2026-10-22T05:34:23Z",
+    "deprecation": {
+     "announced": "2026-10-22T05:34:23Z",
+     "unavailable_after": "2026-10-22T05:34:23Z"
+    },
+    "description": "custom-image",
+    "disk_size": 20,
+    "id": 80379320,
+    "image_size": 0.87840820703125,
+    "labels": {},
+    "name": "custom-image",
+    "os_flavor": "ubuntu",
+    "os_version": "unknown",
+    "protection": {
+     "delete": false
+    },
+    "rapid_deploy": true,
+    "status": "available",
+    "type": "app"
+   },
+   "included_traffic": 21990232555520,
+   "ingoing_traffic": 4571165000,
+   "iso": null,
+   "labels": {},
+   "load_balancers": [],
+   "location": {
+    "city": "Nuremberg",
+    "country": "DE",
+    "description": "Nuremberg DC Park 1",
+    "id": 2,
+    "latitude": 49.452102,
+    "longitude": 11.076665,
+    "name": "nbg1",
+    "network_zone": "eu-central"
+   },
+   "locked": false,
+   "name": "web-2",
+   "outgoing_traffic": 1991665000,
+   "placement_group": null,
+   "primary_disk_size": 40,
+   "private_net": [
+    {
+     "alias_ips": [],
+     "ip": "172.31.99.2",
+     "mac_address": "2001:db8:4::",
+     "network": 102
+    }
+   ],
+   "protection": {
+    "delete": false,
+    "rebuild": false
+   },
+   "public_net": {
+    "firewalls": [
+     {
+      "id": 101,
+      "status": "applied"
+     },
+     {
+      "id": 102,
+      "status": "applied"
+     }
+    ],
+    "floating_ips": [],
+    "ipv4": {
+     "blocked": false,
+     "dns_ptr": "",
+     "id": 103,
+     "ip": "203.0.113.2"
+    },
+    "ipv6": {
+     "blocked": false,
+     "dns_ptr": [],
+     "id": 104,
+     "ip": "2001:db8:3::/64"
+    }
+   },
+   "rescue_enabled": false,
+   "server_type": {
+    "architecture": "x86",
+    "category": "cost_optimized",
+    "cores": 2,
+    "cpu_type": "shared",
+    "deprecation": null,
+    "description": "CX 23",
+    "disk": 40,
+    "id": 114,
+    "locations": [
+     {
+      "available": false,
+      "deprecation": null,
+      "id": 1,
+      "name": "fsn1",
+      "recommended": false
+     },
+     {
+      "available": true,
+      "deprecation": null,
+      "id": 2,
+      "name": "nbg1",
+      "recommended": false
+     },
+     {
+      "available": true,
+      "deprecation": null,
+      "id": 3,
+      "name": "hel1",
+      "recommended": true
+     }
+    ],
+    "memory": 4,
+    "name": "cx23",
+    "prices": [
+     {
+      "included_traffic": 21990232555520,
+      "location": "fsn1",
+      "price_hourly": {
+       "gross": "0.0104720000000000",
+       "net": "0.0088000000"
+      },
+      "price_monthly": {
+       "gross": "6.5331000000000000",
+       "net": "5.4900000000"
+      },
+      "price_per_tb_traffic": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     },
+     {
+      "included_traffic": 21990232555520,
+      "location": "hel1",
+      "price_hourly": {
+       "gross": "0.0104720000000000",
+       "net": "0.0088000000"
+      },
+      "price_monthly": {
+       "gross": "6.5331000000000000",
+       "net": "5.4900000000"
+      },
+      "price_per_tb_traffic": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     },
+     {
+      "included_traffic": 21990232555520,
+      "location": "nbg1",
+      "price_hourly": {
+       "gross": "0.0104720000000000",
+       "net": "0.0088000000"
+      },
+      "price_monthly": {
+       "gross": "6.5331000000000000",
+       "net": "5.4900000000"
+      },
+      "price_per_tb_traffic": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     }
+    ],
+    "storage_type": "local"
+   },
+   "status": "running",
+   "volumes": []
+  },
+  {
+   "backup_window": null,
+   "created": "2025-11-22T12:40:51Z",
+   "id": 103,
+   "image": {
+    "architecture": "x86",
+    "bound_to": null,
+    "created": "2024-04-25T13:26:27Z",
+    "created_from": null,
+    "deleted": null,
+    "deprecation": null,
+    "description": "Ubuntu 24.04",
+    "disk_size": 5,
+    "id": 161547269,
+    "image_size": null,
+    "labels": {},
+    "name": "ubuntu-24.04",
+    "os_flavor": "ubuntu",
+    "os_version": "24.04",
+    "protection": {
+     "delete": false
+    },
+    "rapid_deploy": true,
+    "status": "available",
+    "type": "system"
+   },
+   "included_traffic": 0,
+   "ingoing_traffic": 0,
+   "iso": null,
+   "labels": {},
+   "load_balancers": [],
+   "location": {
+    "city": "Nuremberg",
+    "country": "DE",
+    "description": "Nuremberg DC Park 1",
+    "id": 2,
+    "latitude": 49.452102,
+    "longitude": 11.076665,
+    "name": "nbg1",
+    "network_zone": "eu-central"
+   },
+   "locked": false,
+   "name": "web-3",
+   "outgoing_traffic": 0,
+   "placement_group": null,
+   "primary_disk_size": 40,
+   "private_net": [],
+   "protection": {
+    "delete": false,
+    "rebuild": false
+   },
+   "public_net": {
+    "firewalls": [
+     {
+      "id": 103,
+      "status": "applied"
+     },
+     {
+      "id": 101,
+      "status": "applied"
+     }
+    ],
+    "floating_ips": [],
+    "ipv4": {
+     "blocked": false,
+     "dns_ptr": "",
+     "id": 105,
+     "ip": "203.0.113.3"
+    },
+    "ipv6": {
+     "blocked": false,
+     "dns_ptr": [],
+     "id": 106,
+     "ip": "2001:db8:5::/64"
+    }
+   },
+   "rescue_enabled": false,
+   "server_type": {
+    "architecture": "x86",
+    "category": "cost_optimized",
+    "cores": 2,
+    "cpu_type": "shared",
+    "deprecation": null,
+    "description": "CX 23",
+    "disk": 40,
+    "id": 114,
+    "locations": [
+     {
+      "available": false,
+      "deprecation": null,
+      "id": 1,
+      "name": "fsn1",
+      "recommended": false
+     },
+     {
+      "available": true,
+      "deprecation": null,
+      "id": 2,
+      "name": "nbg1",
+      "recommended": false
+     },
+     {
+      "available": true,
+      "deprecation": null,
+      "id": 3,
+      "name": "hel1",
+      "recommended": true
+     }
+    ],
+    "memory": 4,
+    "name": "cx23",
+    "prices": [
+     {
+      "included_traffic": 21990232555520,
+      "location": "fsn1",
+      "price_hourly": {
+       "gross": "0.0104720000000000",
+       "net": "0.0088000000"
+      },
+      "price_monthly": {
+       "gross": "6.5331000000000000",
+       "net": "5.4900000000"
+      },
+      "price_per_tb_traffic": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     },
+     {
+      "included_traffic": 21990232555520,
+      "location": "hel1",
+      "price_hourly": {
+       "gross": "0.0104720000000000",
+       "net": "0.0088000000"
+      },
+      "price_monthly": {
+       "gross": "6.5331000000000000",
+       "net": "5.4900000000"
+      },
+      "price_per_tb_traffic": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     },
+     {
+      "included_traffic": 21990232555520,
+      "location": "nbg1",
+      "price_hourly": {
+       "gross": "0.0104720000000000",
+       "net": "0.0088000000"
+      },
+      "price_monthly": {
+       "gross": "6.5331000000000000",
+       "net": "5.4900000000"
+      },
+      "price_per_tb_traffic": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     }
+    ],
+    "storage_type": "local"
+   },
+   "status": "running",
+   "volumes": []
+  },
+  {
+   "backup_window": null,
+   "created": "2026-03-23T20:11:58Z",
+   "id": 104,
+   "image": {
+    "architecture": "x86",
+    "bound_to": null,
+    "created": "2026-05-18T11:00:39Z",
+    "created_from": null,
+    "deleted": null,
+    "deprecation": null,
+    "description": "Ubuntu 26.04",
+    "disk_size": 5,
+    "id": 387894169,
+    "image_size": null,
+    "labels": {},
+    "name": "ubuntu-26.04",
+    "os_flavor": "ubuntu",
+    "os_version": "26.04",
+    "protection": {
+     "delete": false
+    },
+    "rapid_deploy": true,
+    "status": "available",
+    "type": "system"
+   },
+   "included_traffic": 21990232555520,
+   "ingoing_traffic": 1220875000,
+   "iso": null,
+   "labels": {},
+   "load_balancers": [],
+   "location": {
+    "city": "Helsinki",
+    "country": "FI",
+    "description": "Helsinki DC Park 1",
+    "id": 3,
+    "latitude": 60.169855,
+    "longitude": 24.938379,
+    "name": "hel1",
+    "network_zone": "eu-central"
+   },
+   "locked": false,
+   "name": "web-4",
+   "outgoing_traffic": 1030935000,
+   "placement_group": null,
+   "primary_disk_size": 80,
+   "private_net": [],
+   "protection": {
+    "delete": false,
+    "rebuild": false
+   },
+   "public_net": {
+    "firewalls": [
+     {
+      "id": 106,
+      "status": "applied"
+     },
+     {
+      "id": 101,
+      "status": "applied"
+     }
+    ],
+    "floating_ips": [],
+    "ipv4": {
+     "blocked": false,
+     "dns_ptr": "",
+     "id": 107,
+     "ip": "203.0.113.4"
+    },
+    "ipv6": {
+     "blocked": false,
+     "dns_ptr": [],
+     "id": 108,
+     "ip": "2001:db8:6::/64"
+    }
+   },
+   "rescue_enabled": false,
+   "server_type": {
+    "architecture": "x86",
+    "category": "cost_optimized",
+    "cores": 4,
+    "cpu_type": "shared",
+    "deprecation": null,
+    "description": "CX 33",
+    "disk": 80,
+    "id": 115,
+    "locations": [
+     {
+      "available": false,
+      "deprecation": null,
+      "id": 1,
+      "name": "fsn1",
+      "recommended": false
+     },
+     {
+      "available": false,
+      "deprecation": null,
+      "id": 2,
+      "name": "nbg1",
+      "recommended": false
+     },
+     {
+      "available": false,
+      "deprecation": null,
+      "id": 3,
+      "name": "hel1",
+      "recommended": false
+     }
+    ],
+    "memory": 8,
+    "name": "cx33",
+    "prices": [
+     {
+      "included_traffic": 21990232555520,
+      "location": "fsn1",
+      "price_hourly": {
+       "gross": "0.0161840000000000",
+       "net": "0.0136000000"
+      },
+      "price_monthly": {
+       "gross": "10.1031000000000000",
+       "net": "8.4900000000"
+      },
+      "price_per_tb_traffic": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     },
+     {
+      "included_traffic": 21990232555520,
+      "location": "hel1",
+      "price_hourly": {
+       "gross": "0.0161840000000000",
+       "net": "0.0136000000"
+      },
+      "price_monthly": {
+       "gross": "10.1031000000000000",
+       "net": "8.4900000000"
+      },
+      "price_per_tb_traffic": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     },
+     {
+      "included_traffic": 21990232555520,
+      "location": "nbg1",
+      "price_hourly": {
+       "gross": "0.0161840000000000",
+       "net": "0.0136000000"
+      },
+      "price_monthly": {
+       "gross": "10.1031000000000000",
+       "net": "8.4900000000"
+      },
+      "price_per_tb_traffic": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     }
+    ],
+    "storage_type": "local"
+   },
+   "status": "running",
+   "volumes": []
+  },
+  {
+   "backup_window": null,
+   "created": "2026-04-01T10:11:51Z",
+   "id": 105,
+   "image": {
+    "architecture": "x86",
+    "bound_to": null,
+    "created": "2025-12-19T09:04:13Z",
+    "created_from": null,
+    "deleted": null,
+    "deprecation": null,
+    "description": "openSUSE Leap 16",
+    "disk_size": 5,
+    "id": 342262088,
+    "image_size": null,
+    "labels": {},
+    "name": "opensuse-16",
+    "os_flavor": "opensuse",
+    "os_version": "16",
+    "protection": {
+     "delete": false
+    },
+    "rapid_deploy": true,
+    "status": "available",
+    "type": "system"
+   },
+   "included_traffic": 21990232555520,
+   "ingoing_traffic": 11255000,
+   "iso": null,
+   "labels": {},
+   "load_balancers": [],
+   "location": {
+    "city": "Falkenstein",
+    "country": "DE",
+    "description": "Falkenstein DC Park 1",
+    "id": 1,
+    "latitude": 50.47612,
+    "longitude": 12.370071,
+    "name": "fsn1",
+    "network_zone": "eu-central"
+   },
+   "locked": false,
+   "name": "web-5",
+   "outgoing_traffic": 0,
+   "placement_group": null,
+   "primary_disk_size": 80,
+   "private_net": [
+    {
+     "alias_ips": [],
+     "ip": "172.31.99.4",
+     "mac_address": "2001:db8:8::",
+     "network": 102
+    }
+   ],
+   "protection": {
+    "delete": false,
+    "rebuild": false
+   },
+   "public_net": {
+    "firewalls": [
+     {
+      "id": 101,
+      "status": "applied"
+     }
+    ],
+    "floating_ips": [],
+    "ipv4": {
+     "blocked": false,
+     "dns_ptr": "",
+     "id": 109,
+     "ip": "203.0.113.5"
+    },
+    "ipv6": {
+     "blocked": false,
+     "dns_ptr": [],
+     "id": 110,
+     "ip": "2001:db8:7::/64"
+    }
+   },
+   "rescue_enabled": false,
+   "server_type": {
+    "architecture": "x86",
+    "category": "cost_optimized",
+    "cores": 4,
+    "cpu_type": "shared",
+    "deprecation": null,
+    "description": "CX 33",
+    "disk": 80,
+    "id": 115,
+    "locations": [
+     {
+      "available": false,
+      "deprecation": null,
+      "id": 1,
+      "name": "fsn1",
+      "recommended": false
+     },
+     {
+      "available": false,
+      "deprecation": null,
+      "id": 2,
+      "name": "nbg1",
+      "recommended": false
+     },
+     {
+      "available": false,
+      "deprecation": null,
+      "id": 3,
+      "name": "hel1",
+      "recommended": false
+     }
+    ],
+    "memory": 8,
+    "name": "cx33",
+    "prices": [
+     {
+      "included_traffic": 21990232555520,
+      "location": "fsn1",
+      "price_hourly": {
+       "gross": "0.0161840000000000",
+       "net": "0.0136000000"
+      },
+      "price_monthly": {
+       "gross": "10.1031000000000000",
+       "net": "8.4900000000"
+      },
+      "price_per_tb_traffic": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     },
+     {
+      "included_traffic": 21990232555520,
+      "location": "hel1",
+      "price_hourly": {
+       "gross": "0.0161840000000000",
+       "net": "0.0136000000"
+      },
+      "price_monthly": {
+       "gross": "10.1031000000000000",
+       "net": "8.4900000000"
+      },
+      "price_per_tb_traffic": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     },
+     {
+      "included_traffic": 21990232555520,
+      "location": "nbg1",
+      "price_hourly": {
+       "gross": "0.0161840000000000",
+       "net": "0.0136000000"
+      },
+      "price_monthly": {
+       "gross": "10.1031000000000000",
+       "net": "8.4900000000"
+      },
+      "price_per_tb_traffic": {
+       "gross": "1.1900000000000000",
+       "net": "1.0000000000"
+      }
+     }
+    ],
+    "storage_type": "local"
+   },
+   "status": "off",
+   "volumes": []
+  }
+ ]
+}

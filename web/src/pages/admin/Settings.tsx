@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, ArrowRight, Plus, Trash2 } from "lucide-react";
@@ -7,7 +8,7 @@ import { ago, errMsg } from "../../lib/util";
 import { Button, Card, Empty, ErrorBox, Field, PageHeader, SourceChip, Spinner, Toggle, toast } from "../../components/ui";
 
 const PRIO_FIELDS = ["*", "name", "hostname", "fqdn", "serial", "vendor", "model", "os", "os_version", "type"];
-const KINDS = ["vcenter", "proxmox", "wazuh", "checkmk", "rancher"];
+const KINDS = ["vcenter", "proxmox", "wazuh", "checkmk", "rancher", "hetzner"];
 
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -51,6 +52,22 @@ export function SettingsPage() {
             <Field label={t("admin.dnsServer")} hint={t("admin.dnsServerHint")}>
               <input className="input font-mono" placeholder="192.168.1.2:53" value={s.dns_server ?? ""} onChange={(e) => setS({ ...s, dns_server: e.target.value })} />
             </Field>
+          </div>
+        </Card>
+        <Card title={t("costs.title")} actions={<Link to="/costs" className="text-[12px] text-brand">{t("costs.open")} →</Link>}>
+          <div className="flex flex-col gap-4">
+            <div>
+              <Toggle checked={s.costs_in_nav} onChange={(v) => setS({ ...s, costs_in_nav: v })} label={t("admin.costsInNav")} />
+              <p className="mb-0 ml-12 mt-1 text-[12px] text-fg-soft">{t("admin.costsInNavHint")}</p>
+            </div>
+            <div>
+              <Toggle checked={s.costs_gross} onChange={(v) => setS({ ...s, costs_gross: v })} label={t("admin.costsGross")} />
+              <p className="mb-0 ml-12 mt-1 text-[12px] text-fg-soft">{t("admin.costsGrossHint")}</p>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <Field label={t("admin.costsVat")}><input className="input" type="number" min={0} max={100} step={0.1} value={s.costs_vat_rate} onChange={(e) => setS({ ...s, costs_vat_rate: Number(e.target.value) })} /></Field>
+              <Field label={t("admin.costsCurrency")} hint={t("admin.costsCurrencyHint")}><input className="input font-mono uppercase" maxLength={3} value={s.costs_currency} onChange={(e) => setS({ ...s, costs_currency: e.target.value.toUpperCase() })} /></Field>
+            </div>
           </div>
         </Card>
         <Card title={t("admin.priorities")}>

@@ -67,6 +67,8 @@ export interface Asset {
   warranty_end: string | null; eol_date: string | null; locked_fields: string[]; last_seen_at: string | null;
   created_at: string; updated_at: string; primary_ip: string | null; primary_internal_ip: string | null; primary_external_ip: string | null; health: Health | null; sources: string[];
   environment: string; url: string; vulns: [number, number, number, number] | null;
+  /** Net monthly cost (own price or from sources, plus assigned cost items); null if unknown. */
+  cost_monthly: number | null; cost_override: number | null;
 }
 
 export type Severity = "critical" | "high" | "medium" | "low" | "unknown";
@@ -142,6 +144,35 @@ export interface AuditEntry {
 export interface Settings {
   local_login_enabled: boolean; enforce_admin_mfa: boolean; stale_days: number; warranty_warn_days: number;
   utilization_warn: number; field_priorities: Record<string, string[]>; dns_server?: string;
+  costs_in_nav: boolean; costs_gross: boolean; costs_vat_rate: number; costs_currency: string;
+}
+
+// ---------------------------------------------------------------- costs
+
+export const COST_CATEGORIES = ["hardware", "software", "cloud", "subscription", "other"] as const;
+export const COST_INTERVALS = ["month", "quarter", "year", "once"] as const;
+export interface CostLine { kind: string; detail?: string; monthly_net: number; hourly_net?: number }
+export interface SourceCost { currency: string; monthly_net: number; since?: string; items?: CostLine[] }
+export interface CostItem {
+  id: string; name: string; category: string; kind: "fixed" | "variable"; amount: number; interval: string;
+  start_date: string; end_date: string | null; vendor: string; notes: string;
+  assets: { asset_id: string; name?: string; share: number }[]; monthly: number; year_total: number;
+}
+export interface CostCategoryRow { category: string; budget: number | null; budget_notes: string; planned: number[]; sources: number[]; total: number }
+export interface CostOverview {
+  year: number; current_month: number; currency: string; gross: boolean; vat_rate: number;
+  categories: CostCategoryRow[]; sources: { id: string; name: string; kind: string; resources: number; monthly: number; year_actual: number }[];
+  monthly_sources: number; total: number; budget_total: number;
+}
+export interface CostResource {
+  record_id: string; asset_id: string | null; asset_name: string | null; name: string; model: string; source: string; kind: string;
+  monthly: number; cost_override: number | null; accrued: number; cost: SourceCost;
+}
+export interface AssetCosts {
+  cost_override: number | null; source_monthly: number | null; monthly: number | null; accrued: number | null;
+  records: { record_id: string; source: string; kind: string; name: string; cost: SourceCost }[];
+  months: { month: string; amount: number; estimated: boolean }[];
+  items: { id: string; name: string; category: string; amount: number; interval: string; share: number; monthly: number; start_date: string; end_date: string | null; running: boolean }[];
 }
 
 export interface DNSRecord {

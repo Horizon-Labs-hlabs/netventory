@@ -1,0 +1,72 @@
+{
+ "meta": {
+  "pagination": {
+   "last_page": 1,
+   "next_page": null,
+   "page": 1,
+   "per_page": 50,
+   "previous_page": null,
+   "total_entries": 1
+  }
+ },
+ "storage_boxes": [
+  {
+   "access_settings": {
+    "reachable_externally": false,
+    "samba_enabled": false,
+    "ssh_enabled": true,
+    "webdav_enabled": false,
+    "zfs_enabled": false
+   },
+   "created": "2026-01-01T00:00:00Z",
+   "id": 801,
+   "labels": {},
+   "location": {
+    "city": "Falkenstein",
+    "country": "DE",
+    "description": "Falkenstein DC Park 1",
+    "id": 1,
+    "latitude": 50.47612,
+    "longitude": 12.370071,
+    "name": "fsn1",
+    "network_zone": "eu-central"
+   },
+   "name": "backup-box",
+   "protection": {
+    "delete": false
+   },
+   "server": "u100001.your-storagebox.de",
+   "snapshot_plan": null,
+   "stats": {
+    "size": 214748364800,
+    "size_data": 200000000000,
+    "size_snapshots": 14748364800
+   },
+   "status": "active",
+   "storage_box_type": {
+    "description": "BX11",
+    "name": "bx11",
+    "prices": [
+     {
+      "location": "fsn1",
+      "price_hourly": {
+       "gross": "0.0061",
+       "net": "0.0051"
+      },
+      "price_monthly": {
+       "gross": "3.8080",
+       "net": "3.2000"
+      },
+      "setup_fee": {
+       "gross": "0.0000",
+       "net": "0.0000"
+      }
+     }
+    ],
+    "size": 1099511627776
+   },
+   "system": "FSN1-BX1",
+   "username": "u100001"
+  }
+ ]
+}

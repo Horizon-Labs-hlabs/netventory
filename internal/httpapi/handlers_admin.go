@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -379,10 +380,17 @@ type Settings struct {
 	UtilizationWarn   int                 `json:"utilization_warn"`
 	FieldPriorities   map[string][]string `json:"field_priorities"`
 	DNSServer         string              `json:"dns_server"` // resolver for checks of manual DNS records
+	// Cost planning: shown in the navigation (else only via search and the
+	// settings), amounts with VAT, the VAT rate and the currency shown.
+	CostsInNav    bool    `json:"costs_in_nav"`
+	CostsGross    bool    `json:"costs_gross"`
+	CostsVATRate  float64 `json:"costs_vat_rate"`
+	CostsCurrency string  `json:"costs_currency"`
 }
 
 func (s *Server) loadSettings(r *http.Request) Settings {
-	st := Settings{LocalLoginEnabled: true, StaleDays: 7, WarrantyWarnDays: 90, UtilizationWarn: 85, FieldPriorities: reconcile.DefaultPriorities}
+	st := Settings{LocalLoginEnabled: true, StaleDays: 7, WarrantyWarnDays: 90, UtilizationWarn: 85, FieldPriorities: reconcile.DefaultPriorities,
+		CostsVATRate: 19, CostsCurrency: "EUR"}
 	ctx := r.Context()
 	_ = s.getSetting(ctx, "local_login_enabled", &st.LocalLoginEnabled)
 	_ = s.getSetting(ctx, "enforce_admin_mfa", &st.EnforceAdminMFA)
@@ -391,6 +399,10 @@ func (s *Server) loadSettings(r *http.Request) Settings {
 	_ = s.getSetting(ctx, "utilization_warn", &st.UtilizationWarn)
 	_ = s.getSetting(ctx, "field_priorities", &st.FieldPriorities)
 	_ = s.getSetting(ctx, "dns_server", &st.DNSServer)
+	_ = s.getSetting(ctx, "costs_in_nav", &st.CostsInNav)
+	_ = s.getSetting(ctx, "costs_gross", &st.CostsGross)
+	_ = s.getSetting(ctx, "costs_vat_rate", &st.CostsVATRate)
+	_ = s.getSetting(ctx, "costs_currency", &st.CostsCurrency)
 	return st
 }
 
@@ -411,7 +423,14 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) error {
 	if in.DNSServer != "" && !validHostPort(in.DNSServer) {
 		return errBad("invalid_dns_server", "DNS server must be an IP or host name, optionally with :port")
 	}
-	valid := map[string]bool{"vcenter": true, "proxmox": true, "wazuh": true, "checkmk": true, "rancher": true}
+	in.CostsCurrency = strings.ToUpper(strings.TrimSpace(in.CostsCurrency))
+	if in.CostsCurrency == "" {
+		in.CostsCurrency = "EUR"
+	}
+	if in.CostsVATRate < 0 || in.CostsVATRate > 100 || !currencyRe.MatchString(in.CostsCurrency) {
+		return errBad("invalid_value", "VAT rate 0–100, currency a three-letter code")
+	}
+	valid := map[string]bool{"vcenter": true, "proxmox": true, "wazuh": true, "checkmk": true, "rancher": true, "hetzner": true}
 	for f, order := range in.FieldPriorities {
 		if f != "*" && !contains(reconcile.ProjectedFields, f) {
 			return errBad("invalid_value", "unknown field "+f)
@@ -425,7 +444,8 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	before := s.loadSettings(r)
 	for k, v := range map[string]any{"local_login_enabled": in.LocalLoginEnabled, "enforce_admin_mfa": in.EnforceAdminMFA, "stale_days": in.StaleDays,
-		"warranty_warn_days": in.WarrantyWarnDays, "utilization_warn": in.UtilizationWarn, "field_priorities": in.FieldPriorities, "dns_server": in.DNSServer} {
+		"warranty_warn_days": in.WarrantyWarnDays, "utilization_warn": in.UtilizationWarn, "field_priorities": in.FieldPriorities, "dns_server": in.DNSServer,
+		"costs_in_nav": in.CostsInNav, "costs_gross": in.CostsGross, "costs_vat_rate": in.CostsVATRate, "costs_currency": in.CostsCurrency} {
 		b, _ := json.Marshal(v)
 		if _, err := s.db.Exec(ctx, `INSERT INTO settings(key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, k, b); err != nil {
 			return err
@@ -435,6 +455,8 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) error {
 	writeJSON(w, 200, in)
 	return nil
 }
+
+var currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
 
 func contains(s []string, v string) bool {
 	for _, x := range s {

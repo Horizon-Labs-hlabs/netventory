@@ -1,0 +1,274 @@
+{
+ "meta": {
+  "pagination": {
+   "last_page": 1,
+   "next_page": null,
+   "page": 1,
+   "per_page": 50,
+   "previous_page": null,
+   "total_entries": 10
+  }
+ },
+ "primary_ips": [
+  {
+   "assignee_id": 101,
+   "assignee_type": "server",
+   "auto_delete": true,
+   "blocked": false,
+   "created": "2025-11-17T09:49:11Z",
+   "dns_ptr": [],
+   "id": 101,
+   "ip": "203.0.113.1",
+   "labels": {},
+   "location": {
+    "city": "Falkenstein",
+    "country": "DE",
+    "description": "Falkenstein DC Park 1",
+    "id": 1,
+    "latitude": 50.47612,
+    "longitude": 12.370071,
+    "name": "fsn1",
+    "network_zone": "eu-central"
+   },
+   "name": "ip-1",
+   "protection": {
+    "delete": false
+   },
+   "type": "ipv4"
+  },
+  {
+   "assignee_id": 101,
+   "assignee_type": "server",
+   "auto_delete": true,
+   "blocked": false,
+   "created": "2025-11-17T09:49:11Z",
+   "dns_ptr": [],
+   "id": 102,
+   "ip": "2001:db8:1::/64",
+   "labels": {},
+   "location": {
+    "city": "Falkenstein",
+    "country": "DE",
+    "description": "Falkenstein DC Park 1",
+    "id": 1,
+    "latitude": 50.47612,
+    "longitude": 12.370071,
+    "name": "fsn1",
+    "network_zone": "eu-central"
+   },
+   "name": "ip-2",
+   "protection": {
+    "delete": false
+   },
+   "type": "ipv6"
+  },
+  {
+   "assignee_id": 102,
+   "assignee_type": "server",
+   "auto_delete": true,
+   "blocked": false,
+   "created": "2025-11-17T13:50:04Z",
+   "dns_ptr": [],
+   "id": 103,
+   "ip": "203.0.113.2",
+   "labels": {},
+   "location": {
+    "city": "Nuremberg",
+    "country": "DE",
+    "description": "Nuremberg DC Park 1",
+    "id": 2,
+    "latitude": 49.452102,
+    "longitude": 11.076665,
+    "name": "nbg1",
+    "network_zone": "eu-central"
+   },
+   "name": "ip-3",
+   "protection": {
+    "delete": false
+   },
+   "type": "ipv4"
+  },
+  {
+   "assignee_id": 102,
+   "assignee_type": "server",
+   "auto_delete": true,
+   "blocked": false,
+   "created": "2025-11-17T13:50:04Z",
+   "dns_ptr": [],
+   "id": 104,
+   "ip": "2001:db8:3::/64",
+   "labels": {},
+   "location": {
+    "city": "Nuremberg",
+    "country": "DE",
+    "description": "Nuremberg DC Park 1",
+    "id": 2,
+    "latitude": 49.452102,
+    "longitude": 11.076665,
+    "name": "nbg1",
+    "network_zone": "eu-central"
+   },
+   "name": "ip-4",
+   "protection": {
+    "delete": false
+   },
+   "type": "ipv6"
+  },
+  {
+   "assignee_id": 103,
+   "assignee_type": "server",
+   "auto_delete": true,
+   "blocked": false,
+   "created": "2025-11-22T12:40:51Z",
+   "dns_ptr": [],
+   "id": 105,
+   "ip": "203.0.113.3",
+   "labels": {},
+   "location": {
+    "city": "Nuremberg",
+    "country": "DE",
+    "description": "Nuremberg DC Park 1",
+    "id": 2,
+    "latitude": 49.452102,
+    "longitude": 11.076665,
+    "name": "nbg1",
+    "network_zone": "eu-central"
+   },
+   "name": "ip-5",
+   "protection": {
+    "delete": false
+   },
+   "type": "ipv4"
+  },
+  {
+   "assignee_id": 103,
+   "assignee_type": "server",
+   "auto_delete": true,
+   "blocked": false,
+   "created": "2025-11-22T12:40:51Z",
+   "dns_ptr": [],
+   "id": 106,
+   "ip": "2001:db8:5::/64",
+   "labels": {},
+   "location": {
+    "city": "Nuremberg",
+    "country": "DE",
+    "description": "Nuremberg DC Park 1",
+    "id": 2,
+    "latitude": 49.452102,
+    "longitude": 11.076665,
+    "name": "nbg1",
+    "network_zone": "eu-central"
+   },
+   "name": "ip-6",
+   "protection": {
+    "delete": false
+   },
+   "type": "ipv6"
+  },
+  {
+   "assignee_id": 104,
+   "assignee_type": "server",
+   "auto_delete": true,
+   "blocked": false,
+   "created": "2026-03-23T20:11:58Z",
+   "dns_ptr": [],
+   "id": 107,
+   "ip": "203.0.113.4",
+   "labels": {},
+   "location": {
+    "city": "Helsinki",
+    "country": "FI",
+    "description": "Helsinki DC Park 1",
+    "id": 3,
+    "latitude": 60.169855,
+    "longitude": 24.938379,
+    "name": "hel1",
+    "network_zone": "eu-central"
+   },
+   "name": "ip-7",
+   "protection": {
+    "delete": false
+   },
+   "type": "ipv4"
+  },
+  {
+   "assignee_id": 104,
+   "assignee_type": "server",
+   "auto_delete": true,
+   "blocked": false,
+   "created": "2026-03-23T20:11:58Z",
+   "dns_ptr": [],
+   "id": 108,
+   "ip": "2001:db8:6::/64",
+   "labels": {},
+   "location": {
+    "city": "Helsinki",
+    "country": "FI",
+    "description": "Helsinki DC Park 1",
+    "id": 3,
+    "latitude": 60.169855,
+    "longitude": 24.938379,
+    "name": "hel1",
+    "network_zone": "eu-central"
+   },
+   "name": "ip-8",
+   "protection": {
+    "delete": false
+   },
+   "type": "ipv6"
+  },
+  {
+   "assignee_id": 105,
+   "assignee_type": "server",
+   "auto_delete": true,
+   "blocked": false,
+   "created": "2026-04-01T10:11:51Z",
+   "dns_ptr": [],
+   "id": 109,
+   "ip": "203.0.113.5",
+   "labels": {},
+   "location": {
+    "city": "Falkenstein",
+    "country": "DE",
+    "description": "Falkenstein DC Park 1",
+    "id": 1,
+    "latitude": 50.47612,
+    "longitude": 12.370071,
+    "name": "fsn1",
+    "network_zone": "eu-central"
+   },
+   "name": "ip-9",
+   "protection": {
+    "delete": false
+   },
+   "type": "ipv4"
+  },
+  {
+   "assignee_id": 105,
+   "assignee_type": "server",
+   "auto_delete": true,
+   "blocked": false,
+   "created": "2026-04-01T10:11:51Z",
+   "dns_ptr": [],
+   "id": 110,
+   "ip": "2001:db8:7::/64",
+   "labels": {},
+   "location": {
+    "city": "Falkenstein",
+    "country": "DE",
+    "description": "Falkenstein DC Park 1",
+    "id": 1,
+    "latitude": 50.47612,
+    "longitude": 12.370071,
+    "name": "fsn1",
+    "network_zone": "eu-central"
+   },
+   "name": "ip-10",
+   "protection": {
+    "delete": false
+   },
+   "type": "ipv6"
+  }
+ ]
+}

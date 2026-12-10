@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -118,6 +119,13 @@ type issueItem struct {
 	Sub   string `json:"sub" db:"sub"`
 	Key   string `json:"key" db:"key"`
 }
+
+var findingCodeRe = regexp.MustCompile(`^[a-z][a-z0-9_]{1,39}$`)
+
+// findingItemsSQL lists the assets with one finding code ($1), one row per asset.
+const findingItemsSQL = `SELECT id, label, sub FROM (SELECT DISTINCT ON (sr.asset_id) sr.asset_id::text AS id, a.name AS label, f->>'message' AS sub
+	FROM source_records sr JOIN assets a ON a.id=sr.asset_id CROSS JOIN LATERAL jsonb_array_elements(` + findingsArray + `) f
+	WHERE NOT sr.gone AND f->>'code' = $1 ORDER BY sr.asset_id) d ORDER BY label`
 
 type issue struct {
 	Code      string      `json:"code"`
@@ -255,6 +263,28 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 		args                   []any
 	}{"agent_disconnected", "warn", "/assets?source=wazuh&health=warn,crit,unknown",
 		`SELECT coalesce(sr.asset_id::text,'') AS id, sr.data->>'name' AS label, coalesce(sr.status_details->>'last_keepalive','') AS sub FROM source_records sr JOIN connectors c ON c.id=sr.connector_id WHERE c.kind='wazuh' AND NOT sr.gone AND sr.status_details->>'agent_status' IN ('disconnected','never_connected') ORDER BY 2`, nil})
+	// Findings that sources report per record (e.g. Hetzner: server without
+	// firewall), one entry per code at its worst severity.
+	type findingCode struct {
+		Code     string `db:"code"`
+		Severity string `db:"severity"`
+	}
+	fcodes, err := list[findingCode](ctx, s.db, `SELECT f->>'code' AS code,
+		(ARRAY['info','warn','crit'])[max(CASE f->>'severity' WHEN 'crit' THEN 3 WHEN 'warn' THEN 2 ELSE 1 END)] AS severity
+		FROM source_records sr CROSS JOIN LATERAL jsonb_array_elements(`+findingsArray+`) f
+		WHERE NOT sr.gone AND sr.asset_id IS NOT NULL GROUP BY 1 ORDER BY 1`)
+	if err != nil {
+		return err
+	}
+	for _, f := range fcodes {
+		if !findingCodeRe.MatchString(f.Code) {
+			continue
+		}
+		checks = append(checks, struct {
+			code, sev, link, items string
+			args                   []any
+		}{f.Code, f.Severity, "/assets?finding=" + f.Code, findingItemsSQL, []any{f.Code}})
+	}
 	for _, c := range checks {
 		if err := addIssue(c.code, c.sev, c.link, c.items, c.args...); err != nil {
 			return err

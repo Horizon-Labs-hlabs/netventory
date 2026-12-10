@@ -107,10 +107,10 @@ export function VulnCounts({ v }: { v: [number, number, number, number] | null |
 }
 
 const sourceStyle: Record<string, string> = {
-  proxmox: "#e57000", vcenter: "#1d6fb8", checkmk: "#15a05a", wazuh: "#3595f6", rancher: "#0075a8", pihole: "#96060c", manual: "#8a9693",
+  proxmox: "#e57000", vcenter: "#1d6fb8", checkmk: "#15a05a", wazuh: "#3595f6", rancher: "#0075a8", pihole: "#96060c", hetzner: "#d50c2d", manual: "#8a9693",
   agent_netscan: "#7a5af8", agent_snmp: "#b5179e", agent_vulnscan: "#d63c6b",
 };
-const sourceShort: Record<string, string> = { proxmox: "PVE", vcenter: "vC", checkmk: "CMK", wazuh: "WZ", rancher: "RCH", pihole: "PH", agent_netscan: "SCAN", agent_snmp: "SNMP", agent_vulnscan: "VULN" };
+const sourceShort: Record<string, string> = { proxmox: "PVE", vcenter: "vC", checkmk: "CMK", wazuh: "WZ", rancher: "RCH", pihole: "PH", hetzner: "HZ", agent_netscan: "SCAN", agent_snmp: "SNMP", agent_vulnscan: "VULN" };
 
 export function SourceChip({ kind, full = false }: { kind: string; full?: boolean }) {
   const { t } = useTranslation();

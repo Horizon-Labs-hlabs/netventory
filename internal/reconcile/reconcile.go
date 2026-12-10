@@ -329,9 +329,9 @@ var ProjectedFields = []string{"name", "type", "hostname", "fqdn", "vendor", "mo
 
 // DefaultPriorities: which source kind wins per field ("*" = fallback).
 var DefaultPriorities = map[string][]string{
-	"*":          {"vcenter", "proxmox", "wazuh", "checkmk", "rancher"},
-	"os":         {"wazuh", "vcenter", "proxmox", "checkmk"},
-	"os_version": {"wazuh", "vcenter", "proxmox", "checkmk"},
+	"*":          {"vcenter", "proxmox", "wazuh", "checkmk", "rancher", "hetzner"},
+	"os":         {"wazuh", "vcenter", "proxmox", "checkmk", "hetzner"},
+	"os_version": {"wazuh", "vcenter", "proxmox", "checkmk", "hetzner"},
 	"serial":     {"wazuh", "vcenter", "proxmox", "checkmk"},
 }
 

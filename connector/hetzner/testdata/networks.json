@@ -1,0 +1,69 @@
+{
+ "meta": {
+  "pagination": {
+   "last_page": 1,
+   "next_page": null,
+   "page": 1,
+   "per_page": 50,
+   "previous_page": null,
+   "total_entries": 2
+  }
+ },
+ "networks": [
+  {
+   "created": "2025-11-17T09:42:15Z",
+   "expose_routes_to_vswitch": false,
+   "id": 101,
+   "ip_range": "172.31.6.0/24",
+   "labels": {},
+   "load_balancers": [],
+   "name": "net-1",
+   "protection": {
+    "delete": false
+   },
+   "routes": [],
+   "servers": [],
+   "subnets": [
+    {
+     "gateway": "172.31.6.1",
+     "ip_range": "172.31.6.0/28",
+     "network_zone": "eu-central",
+     "type": "cloud",
+     "vswitch_id": null
+    }
+   ]
+  },
+  {
+   "created": "2025-11-17T11:13:26Z",
+   "expose_routes_to_vswitch": false,
+   "id": 102,
+   "ip_range": "172.31.99.0/24",
+   "labels": {},
+   "load_balancers": [],
+   "name": "net-2",
+   "protection": {
+    "delete": false
+   },
+   "routes": [
+    {
+     "destination": "172.30.0.0/24",
+     "gateway": "172.31.99.2"
+    }
+   ],
+   "servers": [
+    101,
+    105,
+    102
+   ],
+   "subnets": [
+    {
+     "gateway": "172.31.99.1",
+     "ip_range": "172.31.99.0/28",
+     "network_zone": "eu-central",
+     "type": "cloud",
+     "vswitch_id": null
+    }
+   ]
+  }
+ ]
+}

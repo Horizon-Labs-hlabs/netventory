@@ -31,6 +31,7 @@ import { SettingsPage } from "./pages/admin/Settings";
 import { AuditPage } from "./pages/admin/Audit";
 import { AgentsPage } from "./pages/Agents";
 import { ProfilePage } from "./pages/Profile";
+import { CostsPage } from "./pages/Costs";
 
 // Cytoscape + ELK are big; load the map on demand.
 const MapPage = lazy(() => import("./pages/Map"));
@@ -92,6 +93,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="sources/:id" element={<SourceDetailPage />} />
               <Route path="agents" element={<AgentsPage />} />
               <Route path="merge" element={<MergePage />} />
+              <Route path="costs" element={<CostsPage />} />
               <Route path="profile" element={<ProfilePage />} />
               <Route path="admin/users" element={<AdminOnly><UsersPage /></AdminOnly>} />
               <Route path="admin/oidc" element={<AdminOnly><OidcPage /></AdminOnly>} />

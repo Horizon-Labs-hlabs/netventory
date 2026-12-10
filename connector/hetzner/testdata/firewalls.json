@@ -1,0 +1,981 @@
+{
+ "firewalls": [
+  {
+   "applied_to": [
+    {
+     "server": {
+      "id": 101
+     },
+     "type": "server"
+    },
+    {
+     "server": {
+      "id": 102
+     },
+     "type": "server"
+    },
+    {
+     "server": {
+      "id": 103
+     },
+     "type": "server"
+    },
+    {
+     "server": {
+      "id": 104
+     },
+     "type": "server"
+    },
+    {
+     "server": {
+      "id": 105
+     },
+     "type": "server"
+    }
+   ],
+   "created": "2022-11-06T16:15:31Z",
+   "id": 101,
+   "labels": {},
+   "name": "fw-1",
+   "rules": [
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "22",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.6/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.7/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "22",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.8/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "22",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.9/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "6443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.10/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "22",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.11/32"
+     ]
+    }
+   ]
+  },
+  {
+   "applied_to": [
+    {
+     "server": {
+      "id": 102
+     },
+     "type": "server"
+    }
+   ],
+   "created": "2025-11-17T10:23:48Z",
+   "id": 102,
+   "labels": {},
+   "name": "fw-2",
+   "rules": [
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "51820",
+     "protocol": "udp",
+     "source_ips": [
+      "0.0.0.0/0"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "22",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.10/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": null,
+     "protocol": "icmp",
+     "source_ips": [
+      "203.0.113.1/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.6/32"
+     ]
+    }
+   ]
+  },
+  {
+   "applied_to": [
+    {
+     "server": {
+      "id": 103
+     },
+     "type": "server"
+    }
+   ],
+   "created": "2025-11-22T13:24:02Z",
+   "id": 103,
+   "labels": {},
+   "name": "fw-3",
+   "rules": [
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "64321",
+     "protocol": "tcp",
+     "source_ips": [
+      "0.0.0.0/0"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "22",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.10/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": null,
+     "protocol": "icmp",
+     "source_ips": [
+      "203.0.113.10/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "9001",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.10/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "161",
+     "protocol": "udp",
+     "source_ips": [
+      "203.0.113.10/32"
+     ]
+    }
+   ]
+  },
+  {
+   "applied_to": [],
+   "created": "2025-11-26T09:41:36Z",
+   "id": 104,
+   "labels": {},
+   "name": "fw-4",
+   "rules": [
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "1514-1515",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.2/32",
+      "203.0.113.3/32",
+      "203.0.113.4/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "1514",
+     "protocol": "udp",
+     "source_ips": [
+      "203.0.113.3/32",
+      "203.0.113.2/32",
+      "203.0.113.4/32"
+     ]
+    }
+   ]
+  },
+  {
+   "applied_to": [],
+   "created": "2026-03-23T21:49:25Z",
+   "id": 105,
+   "labels": {},
+   "name": "fw-5",
+   "rules": [
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "3389",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.1/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "161",
+     "protocol": "udp",
+     "source_ips": [
+      "203.0.113.1/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": null,
+     "protocol": "icmp",
+     "source_ips": [
+      "203.0.113.1/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "22",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.1/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [
+      "0.0.0.0/0",
+      "::/0"
+     ],
+     "direction": "out",
+     "port": "any",
+     "protocol": "tcp",
+     "source_ips": []
+    },
+    {
+     "description": null,
+     "destination_ips": [
+      "0.0.0.0/0",
+      "::/0"
+     ],
+     "direction": "out",
+     "port": "any",
+     "protocol": "udp",
+     "source_ips": []
+    }
+   ]
+  },
+  {
+   "applied_to": [
+    {
+     "server": {
+      "id": 104
+     },
+     "type": "server"
+    }
+   ],
+   "created": "2026-07-21T09:20:27Z",
+   "id": 106,
+   "labels": {},
+   "name": "fw-6",
+   "rules": [
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.2/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.6/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "81",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.6/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.12/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.13/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "161",
+     "protocol": "udp",
+     "source_ips": [
+      "203.0.113.1/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": null,
+     "protocol": "icmp",
+     "source_ips": [
+      "203.0.113.1/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "81",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.1/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "8081",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.1/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.1/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "22",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.10/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.10/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "22",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.14/32"
+     ]
+    }
+   ]
+  },
+  {
+   "applied_to": [],
+   "created": "2026-07-21T11:19:22Z",
+   "id": 107,
+   "labels": {},
+   "name": "fw-7",
+   "rules": [
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.4/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.15/32",
+      "203.0.113.16/32",
+      "203.0.113.17/32"
+     ]
+    }
+   ]
+  },
+  {
+   "applied_to": [],
+   "created": "2026-08-02T15:33:43Z",
+   "id": 108,
+   "labels": {},
+   "name": "fw-8",
+   "rules": [
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.18/20"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.19/22"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.20/22"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.21/22"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.22/18"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.23/18"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.24/20"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.25/20"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.26/22"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.27/17"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.28/15"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.29/13"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.30/13"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.31/14"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.32/22"
+     ]
+    }
+   ]
+  },
+  {
+   "applied_to": [],
+   "created": "2026-08-02T15:38:15Z",
+   "id": 109,
+   "labels": {},
+   "name": "fw-9",
+   "rules": [
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "80",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.18/20"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "80",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.19/22"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "80",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.20/22"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "80",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.21/22"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "80",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.22/18"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "80",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.23/18"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "80",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.24/20"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "80",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.25/20"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "80",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.26/22"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "80",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.27/17"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "80",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.28/15"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "80",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.29/13"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "80",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.30/13"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "80",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.31/14"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "80",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.32/22"
+     ]
+    }
+   ]
+  },
+  {
+   "applied_to": [],
+   "created": "2026-08-07T21:04:10Z",
+   "id": 110,
+   "labels": {},
+   "name": "fw-10",
+   "rules": [
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "22",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.33/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "3001",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.34/32"
+     ]
+    }
+   ]
+  },
+  {
+   "applied_to": [],
+   "created": "2026-08-30T12:25:36Z",
+   "id": 111,
+   "labels": {},
+   "name": "fw-11",
+   "rules": [
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "8443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.15/32",
+      "203.0.113.16/32",
+      "203.0.113.17/32"
+     ]
+    }
+   ]
+  },
+  {
+   "applied_to": [
+    {
+     "server": {
+      "id": 101
+     },
+     "type": "server"
+    }
+   ],
+   "created": "2026-11-16T14:50:49Z",
+   "id": 112,
+   "labels": {},
+   "name": "fw-12",
+   "rules": [
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.35/32",
+      "203.0.113.36/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "22443",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.35/32",
+      "203.0.113.36/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "32111",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.35/32",
+      "203.0.113.36/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "9427",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.35/32",
+      "203.0.113.36/32"
+     ]
+    }
+   ]
+  },
+  {
+   "applied_to": [
+    {
+     "server": {
+      "id": 101
+     },
+     "type": "server"
+    }
+   ],
+   "created": "2026-12-03T13:04:53Z",
+   "id": 113,
+   "labels": {},
+   "name": "fw-13",
+   "rules": [
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": "22",
+     "protocol": "tcp",
+     "source_ips": [
+      "203.0.113.10/32"
+     ]
+    },
+    {
+     "description": null,
+     "destination_ips": [],
+     "direction": "in",
+     "port": null,
+     "protocol": "icmp",
+     "source_ips": [
+      "203.0.113.10/32"
+     ]
+    }
+   ]
+  }
+ ],
+ "meta": {
+  "pagination": {
+   "last_page": 1,
+   "next_page": null,
+   "page": 1,
+   "per_page": 50,
+   "previous_page": null,
+   "total_entries": 13
+  }
+ }
+}

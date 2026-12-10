@@ -39,6 +39,44 @@ type Record struct {
 	// Applications only: deployment environment and the user-facing URL.
 	Environment string `json:"environment,omitempty"`
 	AppURL      string `json:"app_url,omitempty"`
+	// Cost is what the resource costs at the source's list prices (cloud
+	// sources only). nil means the source does not know.
+	Cost *Cost `json:"cost,omitempty"`
+}
+
+// Cost is the recurring price of a resource, net of VAT. Cloud providers
+// bill by the hour up to a monthly cap: every item is capped on its own.
+type Cost struct {
+	Currency string `json:"currency"`
+	// MonthlyNet is the sum of the items' monthly prices.
+	MonthlyNet float64 `json:"monthly_net"`
+	// Since is when billing started (RFC 3339), usually the creation time.
+	Since string     `json:"since,omitempty"`
+	Items []CostItem `json:"items,omitempty"`
+}
+
+// CostItem is one billed part of a resource (server, backups, an IPv4, …).
+// HourlyNet is 0 for items billed per month.
+type CostItem struct {
+	Kind       string  `json:"kind"`             // server | backup | ipv4 | ipv6 | floating_ip | volume | snapshot | load_balancer | storage_box | object_storage
+	Detail     string  `json:"detail,omitempty"` // e.g. "cx33 · fsn1" or "40 GB"
+	MonthlyNet float64 `json:"monthly_net"`
+	HourlyNet  float64 `json:"hourly_net,omitempty"`
+}
+
+// AddItem appends an item and keeps MonthlyNet in step.
+func (c *Cost) AddItem(it CostItem) {
+	c.Items = append(c.Items, it)
+	c.MonthlyNet += it.MonthlyNet
+}
+
+// Finding is one rule a record violates (e.g. "server without firewall").
+// Sources put them into Status.Details["findings"]; the dashboard lists each
+// code as its own entry. Severity info never changes the record's state.
+type Finding struct {
+	Code     string `json:"code"`
+	Severity string `json:"severity"` // crit | warn | info
+	Message  string `json:"message"`
 }
 
 type Interface struct {

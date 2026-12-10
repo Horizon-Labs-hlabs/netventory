@@ -1,0 +1,74 @@
+{
+ "meta": {
+  "pagination": {
+   "last_page": 1,
+   "next_page": null,
+   "page": 1,
+   "per_page": 50,
+   "previous_page": null,
+   "total_entries": 1
+  }
+ },
+ "rrsets": [
+  {
+   "id": "@/A",
+   "name": "@",
+   "records": [
+    {
+     "comment": "",
+     "value": "203.0.113.1"
+    }
+   ],
+   "ttl": null,
+   "type": "A"
+  },
+  {
+   "id": "www/CNAME",
+   "name": "www",
+   "records": [
+    {
+     "comment": "",
+     "value": "example.com."
+    }
+   ],
+   "ttl": null,
+   "type": "CNAME"
+  },
+  {
+   "id": "api/AAAA",
+   "name": "api",
+   "records": [
+    {
+     "comment": "",
+     "value": "2001:db8:1::1"
+    }
+   ],
+   "ttl": null,
+   "type": "AAAA"
+  },
+  {
+   "id": "mail/CNAME",
+   "name": "mail",
+   "records": [
+    {
+     "comment": "",
+     "value": "mx"
+    }
+   ],
+   "ttl": null,
+   "type": "CNAME"
+  },
+  {
+   "id": "@/MX",
+   "name": "@",
+   "records": [
+    {
+     "comment": "",
+     "value": "10 mx.example.com."
+    }
+   ],
+   "ttl": null,
+   "type": "MX"
+  }
+ ]
+}

@@ -1,0 +1,69 @@
+{
+ "meta": {
+  "pagination": {
+   "last_page": 1,
+   "next_page": null,
+   "page": 1,
+   "per_page": 50,
+   "previous_page": null,
+   "total_entries": 1
+  }
+ },
+ "volumes": [
+  {
+   "assignee": {
+    "id": 101,
+    "type": "server"
+   },
+   "created": "2026-01-10T08:00:00Z",
+   "format": "ext4",
+   "id": 201,
+   "labels": {},
+   "linux_device": "/dev/disk/by-id/scsi-0HC_Volume_201",
+   "location": {
+    "city": "Falkenstein",
+    "country": "DE",
+    "description": "Falkenstein DC Park 1",
+    "id": 1,
+    "latitude": 50.47612,
+    "longitude": 12.370071,
+    "name": "fsn1",
+    "network_zone": "eu-central"
+   },
+   "name": "data-1",
+   "protection": {
+    "delete": false
+   },
+   "server": 101,
+   "size": 40,
+   "status": "available"
+  },
+  {
+   "assignee": null,
+   "created": "2026-02-01T08:00:00Z",
+   "format": null,
+   "id": 202,
+   "labels": {
+    "env": "test"
+   },
+   "linux_device": "/dev/disk/by-id/scsi-0HC_Volume_202",
+   "location": {
+    "city": "Falkenstein",
+    "country": "DE",
+    "description": "Falkenstein DC Park 1",
+    "id": 1,
+    "latitude": 50.47612,
+    "longitude": 12.370071,
+    "name": "fsn1",
+    "network_zone": "eu-central"
+   },
+   "name": "old-data",
+   "protection": {
+    "delete": false
+   },
+   "server": null,
+   "size": 100,
+   "status": "available"
+  }
+ ]
+}

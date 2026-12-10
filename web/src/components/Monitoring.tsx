@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { Activity, Archive, ExternalLink, ShieldCheck, Wrench } from "lucide-react";
 import type { SourceRecord } from "../lib/api";
@@ -200,7 +201,53 @@ export function RancherPanel({ r }: { r: SourceRecord }) {
   );
 }
 
+type Finding = { code: string; severity: "crit" | "warn" | "info"; message: string };
+
+/** Rules a resource violates (e.g. Hetzner: server without firewall), worst first. */
+export function Findings({ list }: { list: Finding[] }) {
+  const { t } = useTranslation();
+  const order = { crit: 0, warn: 1, info: 2 };
+  return (
+    <ul className="m-0 grid list-none gap-1.5 p-0">
+      {[...list].sort((a, b) => order[a.severity] - order[b.severity]).map((f, i) => (
+        <li key={f.code + i} className="flex items-start gap-2 text-[12.5px]">
+          <Badge tone={f.severity === "crit" ? "crit" : f.severity === "warn" ? "warn" : "neutral"} className="shrink-0">{t(`finding.severity.${f.severity}`)}</Badge>
+          <span><span className="font-semibold">{t(`dashboard.issue.${f.code}`, { defaultValue: f.code })}</span><span className="text-fg-soft"> – {f.message}</span></span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function HetznerPanel({ r }: { r: SourceRecord }) {
+  const { t } = useTranslation();
+  const d = (r.status_details ?? {}) as { findings?: Finding[]; firewalls?: string[]; traffic_pct?: number };
+  const attrs = r.data.attributes ?? {};
+  const facts: [string, string | undefined][] = [
+    [t("hetzner.location"), [attrs.location, attrs.city].filter(Boolean).join(" · ")], [t("hetzner.serverType"), attrs.server_type],
+    [t("hetzner.specs"), attrs.cores ? `${attrs.cores} vCPU · ${attrs.memory_gb} GB RAM · ${attrs.disk_gb} GB` : undefined],
+    [t("hetzner.firewalls"), d.firewalls?.join(", ") || attrs.firewalls], [t("hetzner.networks"), attrs.networks], [t("hetzner.volumes"), attrs.volumes],
+    [t("hetzner.backups"), attrs.backups === undefined ? undefined : attrs.backups === "true" ? attrs.backup_window || t("common.yes") : t("common.no")],
+    [t("hetzner.traffic"), d.traffic_pct !== undefined ? `${d.traffic_pct.toFixed(1)} %` : undefined],
+    [t("hetzner.rules"), attrs.rule_list], [t("hetzner.ipRange"), attrs.ip_range], [t("hetzner.subnets"), attrs.subnets],
+    [t("hetzner.size"), attrs.size_gb ? `${attrs.size_gb} GB` : undefined], [t("hetzner.domains"), attrs.domains],
+  ];
+  return (
+    <section className="card overflow-hidden">
+      <Head r={r} icon={<ShieldCheck size={18} />} />
+      <div className="grid gap-4 p-4 text-[13px]">
+        <div className="font-semibold">{r.status_summary || "–"}</div>
+        {d.findings && d.findings.length > 0 && <Findings list={d.findings} />}
+        <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[12.5px]">
+          {facts.filter(([, v]) => v).map(([k, v]) => <Fragment key={k}><dt className="text-fg-soft">{k}</dt><dd className="m-0 break-words">{v}</dd></Fragment>)}
+        </dl>
+      </div>
+    </section>
+  );
+}
+
 export function StatusPanel({ r }: { r: SourceRecord }) {
+  if (r.kind === "hetzner") return <HetznerPanel r={r} />;
   if (r.kind === "rancher") return <RancherPanel r={r} />;
   if (r.kind === "checkmk") return <CheckmkPanel r={r} />;
   if (r.kind === "wazuh") return <WazuhPanel r={r} />;

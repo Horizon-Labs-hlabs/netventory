@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.11.0] – 2026-12-10
+
 ### Added
 - **Hetzner Cloud data source.** Reads servers with IPv4/IPv6, primary and floating IPs, location, type, image,
   private networks and firewalls, plus volumes, load balancers, networks, firewalls, certificates, snapshots, Storage
@@ -237,7 +239,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - First release: IPAM, asset inventory, relations and impact analysis, duplicate detection, dashboard, map, heatmap,
   local and OIDC login, connectors for Proxmox VE, VMware vCenter, Checkmk and Wazuh, Docker Compose and Helm deployment.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.10.1...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.8.1...v0.9.0

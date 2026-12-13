@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Security
+- Release images carry a GitHub build provenance attestation, like the agent and the scanner. Verify it with
+  `gh attestation verify` (see `SECURITY.md`).
+
 ## [0.11.1] – 2026-12-13
 
 ### Security

@@ -2,6 +2,8 @@ module netventory
 
 go 1.27
 
+toolchain go1.27.5
+
 require (
 	github.com/Horizon-Labs-hlabs/netventory/connector v0.0.0
 	github.com/coreos/go-oidc/v3 v3.21.0

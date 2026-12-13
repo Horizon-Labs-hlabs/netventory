@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.11.1] – 2026-12-13
+
 ### Security
 - Built with Go 1.27.5, which fixes six denial-of-service and connection-pooling vulnerabilities in the standard
   library (GO-2026-7037, -7038, -7039, -7049, -7051, -7052).
@@ -244,7 +246,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - First release: IPAM, asset inventory, relations and impact analysis, duplicate detection, dashboard, map, heatmap,
   local and OIDC login, connectors for Proxmox VE, VMware vCenter, Checkmk and Wazuh, Docker Compose and Helm deployment.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.9.0...v0.10.0

@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Security
+- Built with Go 1.27.5, which fixes six denial-of-service and connection-pooling vulnerabilities in the standard
+  library (GO-2026-7037, -7038, -7039, -7049, -7051, -7052).
+- CI runs fixed versions of govulncheck and golangci-lint instead of `latest`.
+
 ## [0.11.0] – 2026-12-10
 
 ### Added

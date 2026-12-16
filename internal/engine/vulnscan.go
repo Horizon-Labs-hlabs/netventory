@@ -24,6 +24,11 @@ import (
 // already exist: they never create, move or describe assets.
 const KindVulnscan = "agent_vulnscan"
 
+// IsScannerKind reports whether sources of the kind only deliver findings
+// about existing systems (SQL: is_scanner_kind). Their records never create,
+// move or describe an asset.
+func IsScannerKind(kind string) bool { return kind == KindVulnscan || kind == KindASM }
+
 const (
 	// MaxScanTargets caps the assets handed to one scanner source.
 	MaxScanTargets = 20_000
@@ -362,23 +367,38 @@ func (e *Engine) IngestVulns(ctx context.Context, id string, scanned []string, v
 // full job already covers them. Without assetIDs a pending partial job is
 // widened to a full one. It returns the job id and whether a job was created.
 func (e *Engine) EnqueueAgentRun(ctx context.Context, connectorID string, assetIDs []string) (string, bool, error) {
+	return e.enqueue(ctx, connectorID, assetIDs, false)
+}
+
+func (e *Engine) enqueue(ctx context.Context, connectorID string, only []string, asm bool) (string, bool, error) {
 	tx, err := e.db.Begin(ctx)
 	if err != nil {
 		return "", false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	id, created, err := enqueueRun(ctx, tx, connectorID, assetIDs)
+	id, created, err := enqueueRun(ctx, tx, connectorID, only, asm)
 	if err != nil {
 		return "", false, err
 	}
 	return id, created, tx.Commit(ctx)
 }
 
+// jobParams narrows a run job to some assets (agent_vulnscan) or attack
+// surface targets (agent_asm).
 type jobParams struct {
 	AssetIDs []string `json:"asset_ids,omitempty"`
+	ASMKeys  []string `json:"asm_keys,omitempty"`
 }
 
-func enqueueRun(ctx context.Context, tx pgx.Tx, connectorID string, assetIDs []string) (string, bool, error) {
+// enqueueRun queues a run job for the given assets or targets; only == nil
+// means a full run. asm tells which of the two the ids are.
+func enqueueRun(ctx context.Context, tx pgx.Tx, connectorID string, only []string, asm bool) (string, bool, error) {
+	field := func(p *jobParams) *[]string {
+		if asm {
+			return &p.ASMKeys
+		}
+		return &p.AssetIDs
+	}
 	var agentID string
 	// Locking the source serialises concurrent enqueues of the same source.
 	if err := tx.QueryRow(ctx, `SELECT agent_id::text FROM connectors WHERE id=$1 AND agent_id IS NOT NULL FOR UPDATE`, connectorID).Scan(&agentID); err != nil {
@@ -396,13 +416,14 @@ func enqueueRun(ctx context.Context, tx pgx.Tx, connectorID string, assetIDs []s
 		var p jobParams
 		_ = json.Unmarshal(raw, &p)
 		var params []byte
-		if assetIDs != nil {
-			for _, a := range assetIDs {
-				if !slices.Contains(p.AssetIDs, a) {
-					p.AssetIDs = append(p.AssetIDs, a)
+		if only != nil {
+			ids := field(&p)
+			for _, a := range only {
+				if !slices.Contains(*ids, a) {
+					*ids = append(*ids, a)
 				}
 			}
-			if len(p.AssetIDs) <= maxJobAssets {
+			if len(*ids) <= maxJobAssets {
 				params, _ = json.Marshal(p)
 			}
 		}
@@ -411,7 +432,7 @@ func enqueueRun(ctx context.Context, tx pgx.Tx, connectorID string, assetIDs []s
 	case !errors.Is(err, pgx.ErrNoRows):
 		return "", false, err
 	}
-	if assetIDs == nil {
+	if only == nil {
 		// A full run that is already running is not started twice.
 		err := tx.QueryRow(ctx, `SELECT id::text FROM agent_jobs WHERE connector_id=$1 AND type='run' AND state='running' AND params IS NULL LIMIT 1`,
 			connectorID).Scan(&jobID)
@@ -423,8 +444,10 @@ func enqueueRun(ctx context.Context, tx pgx.Tx, connectorID string, assetIDs []s
 		}
 	}
 	var params []byte
-	if assetIDs != nil && len(assetIDs) <= maxJobAssets {
-		params, _ = json.Marshal(jobParams{AssetIDs: assetIDs})
+	if only != nil && len(only) <= maxJobAssets {
+		var p jobParams
+		*field(&p) = only
+		params, _ = json.Marshal(p)
 	}
 	err = tx.QueryRow(ctx, `INSERT INTO agent_jobs(agent_id, connector_id, type, params) VALUES ($1,$2,'run',$3) RETURNING id::text`,
 		agentID, connectorID, params).Scan(&jobID)

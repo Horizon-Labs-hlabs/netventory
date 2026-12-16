@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ApiError, VULNSCAN, agentCanRun, get, isAgentKind, post, put, type Agent, type Connector, type Prefix, type VRF } from "../lib/api";
+import { ASM, ApiError, VULNSCAN, agentCanRun, get, isAgentKind, isScannerKind, post, put, type Agent, type Connector, type Prefix, type VRF } from "../lib/api";
 import { errMsg } from "../lib/util";
 import { Button, ErrorBox, Field, Modal, Toggle, toast } from "./ui";
 
@@ -17,9 +17,11 @@ export const SCHEMA: Record<string, { secrets: string[]; options: string[] }> = 
   agent_snmp: { secrets: ["community", "v3_user", "v3_auth_proto", "v3_auth_pass", "v3_priv_proto", "v3_priv_pass"],
     options: ["hosts", "version", "profile", "port", "timeout", "retries", "type", "vendor", "custom_oids", "vrf_id"] },
   agent_vulnscan: { secrets: [], options: ["targets", "prefix_ids", "asset_types", "tags", "severity", "templates", "rate", "scan_new_assets"] },
+  agent_asm: { secrets: [], options: ["view", "ports", "rate", "vuln_days", "severity", "templates"] },
 };
 const VULN_SEVERITIES = ["info", "low", "medium", "high", "critical"];
-const VULN_INTERVAL = 7 * 86400;
+// CVE checks run weekly, attack surface scans daily, everything else hourly.
+const defaultInterval = (kind?: string) => (kind === VULNSCAN ? 7 * 86400 : kind === ASM ? 86400 : 3600);
 // Hetzner resource groups besides servers (empty option = all of them).
 const HETZNER_RESOURCES = ["volumes", "load_balancers", "networks", "firewalls", "ips", "certificates", "snapshots", "storage_boxes", "buckets", "dns"];
 const HETZNER_URL = "https://api.hetzner.cloud/v1";
@@ -33,7 +35,7 @@ const SCAN_TYPES = ["server", "vm", "hypervisor", "client", "switch", "router", 
 const MULTILINE = new Set(["targets", "exclude", "hosts", "custom_oids"]);
 const PLACEHOLDER: Record<string, string> = {
   targets: "192.168.10.0/24\n10.0.5.0/26", exclude: "192.168.10.1", ports: "common | 22,80,443,8000-8010", rate: "500", concurrency: "128",
-  templates: "cve, default-login, exposure", tags: "dmz, prod",
+  templates: "cve, default-login, exposure", vuln_days: "7", tags: "dmz, prod",
   hosts: "10.0.0.2\nsw-core.example.lan", port: "161", timeout: "5", retries: "1", vendor: "",
   custom_oids: '[{"name":"temperature","oid":"1.3.6.1.4.1.99.1.0","mode":"get"}]',
   s3_locations: "fsn1, nbg1, hel1", s3_endpoint: "https://{location}.your-objectstorage.com", s3_price_base: "6.49", s3_price_tb: "6.47", bucket_max_objects: "1000000",
@@ -59,11 +61,12 @@ export function ConnectorForm({ open, onClose, connector, onSaved, preset }: { o
   const [kind, setKindRaw] = useState(connector?.kind ?? preset?.kind ?? "proxmox");
   const agentKind = isAgentKind(kind);
   const vulnscan = kind === VULNSCAN;
+  const scanner = isScannerKind(kind);
   const agents = useQuery({ queryKey: ["agents"], queryFn: () => get<Agent[]>("/agents"), enabled: open });
   const prefixes = useQuery({ queryKey: ["prefixes"], queryFn: () => get<Prefix[]>("/prefixes"), enabled: open && (kind === "agent_netscan" || vulnscan) });
   const [f, setF] = useState({
     name: connector?.name ?? preset?.name ?? "", base_url: connector?.base_url ?? (preset?.kind === "hetzner" ? HETZNER_URL : ""), verify_tls: connector?.config.verify_tls ?? true, ca_pem: connector?.config.ca_pem ?? "",
-    enabled: connector?.enabled ?? true, inventory_interval: connector?.inventory_interval ?? (preset?.kind === VULNSCAN ? VULN_INTERVAL : 3600),
+    enabled: connector?.enabled ?? true, inventory_interval: connector?.inventory_interval ?? defaultInterval(preset?.kind),
     status_interval: connector?.status_interval ?? (preset?.kind === "agent_netscan" ? 600 : 120),
     agent_id: connector?.agent_id ?? "",
   });
@@ -74,8 +77,7 @@ export function ConnectorForm({ open, onClose, connector, onSaved, preset }: { o
   // A vulnerability scan runs at most daily (weekly by default); switching kinds adjusts the interval.
   const setKind = (k: string) => {
     setKindRaw(k);
-    if (k === VULNSCAN && f.inventory_interval < 86400) setF({ ...f, inventory_interval: VULN_INTERVAL });
-    if (k !== VULNSCAN && kind === VULNSCAN && f.inventory_interval === VULN_INTERVAL) setF({ ...f, inventory_interval: 3600 });
+    if (f.inventory_interval === defaultInterval(kind) || (isScannerKind(k) && f.inventory_interval < 86400)) setF({ ...f, inventory_interval: defaultInterval(k) });
     // Hetzner: the public API and a status run every 5 minutes (3600 requests per hour are allowed).
     if (k === "hetzner") setF((p) => ({ ...p, base_url: p.base_url || HETZNER_URL, status_interval: p.status_interval === 120 ? 300 : p.status_interval }));
     if (k !== "hetzner" && kind === "hetzner") setF((p) => ({ ...p, base_url: p.base_url === HETZNER_URL ? "" : p.base_url, status_interval: p.status_interval === 300 ? 120 : p.status_interval }));
@@ -94,7 +96,7 @@ export function ConnectorForm({ open, onClose, connector, onSaved, preset }: { o
     const next = pickedTypes.includes(ty) ? pickedTypes.filter((x) => x !== ty) : [...pickedTypes, ty];
     setOpts({ ...opts, asset_types: next.join(",") });
   };
-  const optLabel = (k: string) => (vulnscan && (k === "targets" || k === "rate") ? t(`sources.optionVulnscan.${k}`) : t(`sources.option.${k}`));
+  const optLabel = (k: string) => (kind === ASM && (k === "ports" || k === "rate") ? t(`asm.option.${k}`) : vulnscan && (k === "targets" || k === "rate") ? t(`sources.optionVulnscan.${k}`) : t(`sources.option.${k}`));
   const snmpV3 = kind === "agent_snmp" && opts.version === "3";
   const visibleSecrets = kind === "agent_snmp" ? sch.secrets.filter((k) => (snmpV3 ? k !== "community" : k === "community")) : sch.secrets;
   const selectedPrefixes = (opts.prefix_ids ?? "").split(/[\s,;]+/).filter(Boolean);
@@ -167,7 +169,7 @@ export function ConnectorForm({ open, onClose, connector, onSaved, preset }: { o
             </Field>
           ))}
           {sch.options.map((k) => (
-            <Field key={k} label={optLabel(k)} hint={k === "scan_new_assets" ? t("sources.scanNewHint") : undefined}
+            <Field key={k} label={optLabel(k)} hint={k === "scan_new_assets" ? t("sources.scanNewHint") : kind === ASM && (k === "view" || k === "vuln_days") ? t(`asm.optionHint.${k}`) : undefined}
               className={MULTILINE.has(k) || k === "prefix_ids" || k === "asset_types" || k === "resources" ? "md:col-span-2" : undefined}>
               {k === "resources" ? (
                 <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg border border-line p-2">
@@ -186,6 +188,10 @@ export function ConnectorForm({ open, onClose, connector, onSaved, preset }: { o
                     </label>
                   ))}
                 </div>
+              ) : k === "view" ? (
+                <select className="input" value={opts[k] ?? "internal"} onChange={(e) => setOpts({ ...opts, [k]: e.target.value })}>
+                  <option value="internal">{t("asm.view.internal")}</option><option value="external">{t("asm.view.external")}</option>
+                </select>
               ) : k === "severity" ? (
                 <select className="input" value={opts[k] ?? "medium"} onChange={(e) => setOpts({ ...opts, [k]: e.target.value })}>
                   {VULN_SEVERITIES.map((sv) => <option key={sv} value={sv}>{t(`sources.severities.${sv}`)}</option>)}
@@ -221,13 +227,13 @@ export function ConnectorForm({ open, onClose, connector, onSaved, preset }: { o
                 </select>
               ) : MULTILINE.has(k) ? (
                 <textarea className="input min-h-16 font-mono text-[12px]" placeholder={PLACEHOLDER[k]} value={opts[k] ?? ""} onChange={(e) => setOpts({ ...opts, [k]: e.target.value })} />
-              ) : <input className="input font-mono" placeholder={vulnscan && k === "rate" ? "50" : PLACEHOLDER[k]} value={opts[k] ?? ""} onChange={(e) => setOpts({ ...opts, [k]: e.target.value })} />}
+              ) : <input className="input font-mono" placeholder={scanner && k === "rate" ? "50" : kind === ASM && k === "ports" ? "common" : PLACEHOLDER[k]} value={opts[k] ?? ""} onChange={(e) => setOpts({ ...opts, [k]: e.target.value })} />}
             </Field>
           ))}
-          <Field label={t("sources.invInterval")} hint={vulnscan ? t("sources.vulnIntervalHint") : undefined}>
-            <input className="input" type="number" min={vulnscan ? 86400 : 300} value={f.inventory_interval} onChange={(e) => setF({ ...f, inventory_interval: Number(e.target.value) })} />
+          <Field label={t("sources.invInterval")} hint={vulnscan ? t("sources.vulnIntervalHint") : kind === ASM ? t("asm.intervalHint") : undefined}>
+            <input className="input" type="number" min={scanner ? 86400 : 300} value={f.inventory_interval} onChange={(e) => setF({ ...f, inventory_interval: Number(e.target.value) })} />
           </Field>
-          {!vulnscan && <Field label={t("sources.statusInterval")}><input className="input" type="number" min={60} value={f.status_interval} onChange={(e) => setF({ ...f, status_interval: Number(e.target.value) })} /></Field>}
+          {!scanner && <Field label={t("sources.statusInterval")}><input className="input" type="number" min={60} value={f.status_interval} onChange={(e) => setF({ ...f, status_interval: Number(e.target.value) })} /></Field>}
         </div>
         {!agentKind && <>
           <Toggle checked={f.verify_tls} onChange={(v) => setF({ ...f, verify_tls: v })} label={t("sources.verifyTLS")} />

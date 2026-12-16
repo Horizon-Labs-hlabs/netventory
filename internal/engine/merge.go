@@ -99,11 +99,11 @@ func (e *Engine) Split(ctx context.Context, a audit.Actor, recordID string) (str
 	if oldAsset == nil {
 		return "", pgx.ErrNoRows
 	}
-	if kind == KindVulnscan {
+	if IsScannerKind(kind) {
 		return "", ErrScannerRecord
 	}
 	var n int
-	_ = tx.QueryRow(ctx, `SELECT count(*) FROM source_records s JOIN connectors c ON c.id=s.connector_id WHERE s.asset_id=$1 AND c.kind <> 'agent_vulnscan'`, *oldAsset).Scan(&n)
+	_ = tx.QueryRow(ctx, `SELECT count(*) FROM source_records s JOIN connectors c ON c.id=s.connector_id WHERE s.asset_id=$1 AND NOT is_scanner_kind(c.kind)`, *oldAsset).Scan(&n)
 	if n < 2 {
 		return "", errors.New("asset has only one source record")
 	}

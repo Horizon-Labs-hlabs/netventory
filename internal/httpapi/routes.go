@@ -36,6 +36,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	// overview
 	h("GET /api/search", roleViewer, s.search)
 	h("GET /api/dashboard", roleViewer, s.dashboard)
+	h("GET /api/alerts", roleViewer, s.listAlerts)
 	h("GET /api/dashboard/dismissed", roleViewer, s.listDismissed)
 	h("POST /api/dashboard/dismissed", roleEditor, s.dismissIssue)
 	h("DELETE /api/dashboard/dismissed", roleEditor, s.restoreIssue)
@@ -48,17 +49,18 @@ func (s *Server) routes(mux *http.ServeMux) {
 	// assets
 	h("GET /api/assets", roleViewer, s.listAssets)
 	h("GET /api/assets/export.csv", roleViewer, s.exportAssets)
-	h("POST /api/assets/import", roleEditor, s.importAssets)
-	h("POST /api/assets", roleEditor, s.createAsset)
-	h("POST /api/assets/merge", roleEditor, s.mergeAssets)
+	h("POST /api/assets/import", roleEditor, s.relinks(s.importAssets))
+	h("POST /api/assets", roleEditor, s.relinks(s.createAsset))
+	h("POST /api/assets/merge", roleEditor, s.relinks(s.mergeAssets))
 	h("GET /api/assets/{id}", roleViewer, s.getAsset)
-	h("PATCH /api/assets/{id}", roleEditor, s.updateAsset)
-	h("DELETE /api/assets/{id}", roleEditor, s.deleteAsset)
+	h("PATCH /api/assets/{id}", roleEditor, s.relinks(s.updateAsset))
+	h("DELETE /api/assets/{id}", roleEditor, s.relinks(s.deleteAsset))
 	h("POST /api/assets/{id}/unlock", roleEditor, s.unlockField)
 	h("GET /api/assets/{id}/history", roleViewer, s.assetHistory)
 	h("GET /api/assets/{id}/impact", roleViewer, s.assetImpact)
+	h("GET /api/assets/{id}/graph", roleViewer, s.assetGraph)
 	h("POST /api/assets/{id}/interfaces", roleEditor, s.createInterface)
-	h("POST /api/assets/{id}/ips", roleEditor, s.createIP)
+	h("POST /api/assets/{id}/ips", roleEditor, s.relinks(s.createIP))
 	h("POST /api/assets/{id}/hidden-ips", roleEditor, s.hideIP)
 	h("DELETE /api/assets/{id}/hidden-ips", roleEditor, s.unhideIP)
 	h("GET /api/assets/{id}/vulnerabilities", roleViewer, s.assetVulns)
@@ -68,15 +70,32 @@ func (s *Server) routes(mux *http.ServeMux) {
 	h("DELETE /api/interfaces/{id}", roleEditor, s.deleteInterface)
 	h("POST /api/relations", roleEditor, s.createRelation)
 	h("DELETE /api/relations/{id}", roleEditor, s.deleteRelation)
-	h("POST /api/records/{id}/split", roleEditor, s.splitRecord)
+	h("POST /api/records/{id}/split", roleEditor, s.relinks(s.splitRecord))
 	h("GET /api/merge-candidates", roleViewer, s.listCandidates)
-	h("POST /api/merge-candidates/{id}", roleEditor, s.decideCandidate)
+	h("POST /api/merge-candidates/{id}", roleEditor, s.relinks(s.decideCandidate))
 
 	// vulnerabilities
 	h("GET /api/vulnerabilities", roleViewer, s.listVulns)
 	h("GET /api/vulnerabilities/{cve}", roleViewer, s.getVuln)
 	h("POST /api/vulnerabilities/{cve}/accept", roleEditor, s.acceptVuln)
 	h("DELETE /api/vulnerabilities/{cve}/accept", roleEditor, s.unacceptVuln)
+
+	// attack surface management
+	h("GET /api/asm", roleViewer, s.asmSummary)
+	h("GET /api/asm/hosts", roleViewer, s.asmHosts)
+	h("GET /api/asm/hosts/{id}", roleViewer, s.asmHost)
+	h("GET /api/asm/services", roleViewer, s.asmServices)
+	h("GET /api/asm/facts", roleViewer, s.asmFacts)
+	h("GET /api/asm/certs", roleViewer, s.asmCerts)
+	h("GET /api/asm/vulnerabilities", roleViewer, s.asmVulns)
+	h("GET /api/asm/events", roleViewer, s.asmEvents)
+	h("POST /api/asm/events/{id}/done", roleEditor, s.asmEventDone)
+	h("DELETE /api/asm/events/{id}/done", roleEditor, s.asmEventReopen)
+	h("GET /api/asm/targets", roleViewer, s.asmTargets)
+	h("GET /api/asm/targets/preview", roleViewer, s.asmPreviewTarget)
+	h("POST /api/asm/targets", roleAdmin, s.asmAddTarget)
+	h("DELETE /api/asm/targets/{id}", roleAdmin, s.asmDeleteTarget)
+	h("POST /api/asm/scan", roleEditor, s.asmScan)
 
 	// costs and cost planning
 	h("GET /api/costs", roleViewer, s.costOverview)
@@ -89,10 +108,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 
 	// DNS inventory
 	h("GET /api/dns", roleViewer, s.listDNS)
-	h("POST /api/dns", roleEditor, s.createDNS)
+	h("POST /api/dns", roleEditor, s.relinks(s.createDNS))
 	h("POST /api/dns/check", roleEditor, s.checkDNS)
-	h("PATCH /api/dns/{id}", roleEditor, s.updateDNS)
-	h("DELETE /api/dns/{id}", roleEditor, s.deleteDNS)
+	h("PATCH /api/dns/{id}", roleEditor, s.relinks(s.updateDNS))
+	h("DELETE /api/dns/{id}", roleEditor, s.relinks(s.deleteDNS))
 
 	// IPAM
 	h("GET /api/sites", roleViewer, s.listSites)
@@ -117,9 +136,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	h("POST /api/prefixes/{id}/ranges", roleEditor, s.saveRange)
 	h("DELETE /api/ranges/{id}", roleEditor, s.deleteRow("ip_ranges", "range"))
 	h("GET /api/ips", roleViewer, s.listIPs)
-	h("POST /api/ips", roleEditor, s.createIP)
-	h("PATCH /api/ips/{id}", roleEditor, s.updateIP)
-	h("DELETE /api/ips/{id}", roleEditor, s.deleteIP)
+	h("POST /api/ips", roleEditor, s.relinks(s.createIP))
+	h("PATCH /api/ips/{id}", roleEditor, s.relinks(s.updateIP))
+	h("DELETE /api/ips/{id}", roleEditor, s.relinks(s.deleteIP))
 
 	// data sources
 	h("GET /api/connectors", roleViewer, s.listConnectors)

@@ -42,7 +42,7 @@ import (
 // honest.
 var sqlcheckAllow = map[string]string{
 	"internal/db/db.go:Migrate":                              "runs migration files; they are applied by TestSQLStatementsPrepare itself",
-	"internal/httpapi/handlers_views.go:Server.dashboard":    "issue queries are wrapped with issueKey()/fmt.Sprintf at runtime; the plain item queries are checked via the checks table",
+	"internal/httpapi/handlers_alerts.go:Server.loadAlerts":  "the item query of each check is wrapped with filters at runtime; TestDBAlerts in internal/httpapi runs every check",
 	"internal/httpapi/handlers_assets.go:Server.listAssets":  "filters with ? placeholders are numbered by add() at runtime; the static filters are checked one at a time",
 	"internal/httpapi/handlers_dns.go:Server.listDNS":        "filters with parameters are numbered by arg() at runtime; the static filters are checked one at a time",
 	"internal/httpapi/handlers_vulns.go:Server.listVulns":    "filters with parameters are numbered by arg() at runtime; the static filters are checked one at a time",

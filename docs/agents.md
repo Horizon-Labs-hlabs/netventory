@@ -5,7 +5,8 @@ NAT – are covered by **[netventory-agent](https://github.com/Horizon-Labs-hlab
 container (linux/amd64 and linux/arm64, e.g. a Raspberry Pi 4/5) that collects data on site and sends it to Netventory.
 
 A second, separate agent image, **[netventory-vulnscan](https://github.com/Horizon-Labs-hlabs/netventory-vulnscan)**,
-checks known assets for vulnerabilities over the network (see [Vulnerability scanner](#vulnerability-scanner-agent_vulnscan)).
+checks known assets for vulnerabilities over the network (see [Vulnerability scanner](#vulnerability-scanner-agent_vulnscan))
+and scans the [attack surface](#attack-surface-agent_asm).
 It speaks the same protocol but has its own, stricter trust model.
 
 ## How it works
@@ -112,7 +113,7 @@ signed templates baked into its image, no code/JavaScript/headless templates, no
 - **Scanned systems:** the source page lists every system in the scope with the time of its last complete scan and
   the open findings of this scanner (accepted CVEs excluded). *Not scanned yet* means the scanner never reported it as
   fully scanned; *stale* means the last complete scan is older than two inventory intervals, e.g. because the system
-  was unreachable or a redirect outside `NV_SCAN_ALLOW` stopped its scan. *Scan queued* marks systems covered by a
+  was unreachable, or, with a scanner before 0.2.0, a redirect outside `NV_SCAN_ALLOW` stopped its scan. *Scan queued* marks systems covered by a
   pending or running `run` job. The same data is available from `GET /api/connectors/{id}/scan-status`
   (`?q=` name or IP, `?state=findings|clean|never|stale`, at most 1000 systems per answer).
 - **Scan new assets:** when any inventory (API source or agent) creates an asset or gives one a new address inside the
@@ -122,6 +123,56 @@ signed templates baked into its image, no code/JavaScript/headless templates, no
 - Findings without a CVE are stored as `NUCLEI-<template-id>`. In the vulnerability views a CVE that Wazuh reports and
   the scanner confirms on the same asset is marked *Confirmed (network)*; one that only the scanner reports is a
   *Network finding*.
+
+### Attack surface (`agent_asm`)
+
+Run by **netventory-vulnscan 0.2.0 or later**. It scans what admins marked as attack surface, and nothing else.
+
+**Targets.** Mark addresses, DNS names, wildcards and IPAM subnets on *Attack Surface Management → Marks*, or with the
+crosshair button in the DNS inventory, the address list, a subnet and the network tab of an asset.
+
+- Only admins mark targets. Editors start scans of marked targets and work off alerts. Viewers read.
+- A wildcard such as `*.example.com` stands for every matching name Netventory knows from the DNS inventory, asset host
+  names and application URLs. The scanner does not guess names. Matching names found in certificates are suggested.
+- Small subnets (up to /22, 1024 addresses) are scanned address by address, so unknown systems show up. From larger
+  ones only the addresses Netventory knows are scanned.
+- *Exclude* takes an address, name or subnet out of every scan, also when a marked name points to an excluded address.
+
+| Option | Meaning |
+|---|---|
+| Location of the scanner | *inside* or *outside* the network; sets how open administration ports are rated |
+| TCP ports | `common` (about 150 ports, default) or a list, at most 1024 |
+| Connections per second | 1–500, default 50 (capped by `NV_SCAN_MAX_RATE`) |
+| Check for vulnerabilities every | days, default 7; new ports are checked right away |
+| Minimum severity, templates | as for the vulnerability scan |
+| Inventory interval | at most once a day (default daily) |
+
+**What a scan collects.** For each open port: the service, page title, status and redirect, greeting banners, software
+with its version, HTTP headers outside a list of standard ones, cookie names, TLS versions and the certificate. Names are scanned
+with their own SNI and `Host` header, so virtual hosts on one address are told apart. Known templates then check the
+open ports for vulnerabilities.
+
+**What an internal scan says.** A scanner inside the network shows what is reachable from there. That can be more than
+the internet sees, and it does not test the rules of the internet connection (NAT, firewall, reverse proxy). For the
+view from outside, run a second scanner on a server outside the network, with your public addresses in its
+`NV_SCAN_ALLOW`.
+
+**Boundary.** `NV_SCAN_ALLOW` applies to every connection, also after a name is resolved and on redirects. Targets
+outside are not contacted. They are shown as *Outside the boundary*, with what the scanner reports as allowed. Only the
+operator of the scanner can extend it.
+
+**Alerts.**
+
+| Severity | Raised for |
+|---|---|
+| critical | critical and high vulnerabilities; administration or database ports reachable from outside; expired certificates; unknown systems in a marked subnet |
+| warning | medium vulnerabilities; administration ports reachable from inside; certificates that expire soon; TLS 1.0/1.1; new ports; new systems that are in the inventory; names that point to other addresses; lost security headers; targets outside the boundary; overdue scans |
+
+The first scan of a target is the baseline: it reports findings, but no changes. A port, header or software counts as
+gone after two scans without it. Changes stay open until somebody marks them as *Done*; other alerts end with their
+cause or can be ignored. Version and header changes that are no risk by themselves are in the history only.
+
+**Records.** Scanned hosts are linked to the asset that owns the name or address. They never create or change assets.
 
 ## Vulnerability scanner
 
@@ -145,8 +196,8 @@ file is needed either: on top of Docker's default profile, the scanner installs 
 start (no `execve`, `ptrace`, namespaces, `bpf`, `io_uring` and more) and refuses to start if it cannot.
 
 Start the scanner before you add its source: an agent that has not registered yet counts as a netventory-agent and is
-not offered for *Vulnerability scan (agent)*. The scanner registers with `capabilities: ["vulnscan"]`. Netventory only lets it run *Vulnerability scan (agent)*
-sources – and never lets a netventory-agent run them – both when a source is saved and when the configuration and jobs
+not offered for *Vulnerability scan (agent)*. The scanner registers with `capabilities: ["vulnscan"]`. Netventory only lets it run *Vulnerability scan (agent)* and,
+from version 0.2.0, *Attack surface (agent)* sources – and never lets a netventory-agent run them – both when a source is saved and when the configuration and jobs
 are handed out.
 
 ### Trust model
@@ -160,7 +211,9 @@ are handed out.
 - Templates are fixed in the image and signed; Netventory can only pick from them by tag or ID. It cannot send templates,
   code or commands.
 - The scanner sends no credentials and gets none (`secret` is always empty).
-- Its results can only add or remove findings of assets in the source's scope. They cannot create or change assets.
+- Its results can only add or remove findings of assets in the source's scope and of marked attack surface targets.
+  They cannot create or change assets.
+- Since 0.2.0 the scanner reports the contents of `NV_SCAN_ALLOW`. This is for display only.
 - A vulnerability scan sends real attack-like requests. Agree on scope, time window (`NV_SCAN_WINDOW`) and rate with
   whoever runs the systems and the IDS before the first scan.
 
@@ -186,10 +239,12 @@ All endpoints take `Authorization: Bearer nva_…` and JSON (uploads may be gzip
 | `POST /api/agent/v1/register` | hello with hostname, version, arch, IPs, `protocol`, optional `capabilities` → `agent_id`, `poll_interval`, `config_version`, `capabilities` (426 if the protocol does not match) |
 | `GET /api/agent/v1/poll` | heartbeat → `config_version`, `poll_interval`, `jobs[]` (`run` or `test`, optional `params`) |
 | `GET /api/agent/v1/config` | the sources of the agent whose kind it supports, incl. credentials and resolved scan targets |
-| `POST /api/agent/v1/results/{source}` | `{"type":"inventory","records":[…]}` (HTTP sources optionally with `dns`, `vulns`, `vulns_error`), `{"type":"status","statuses":[…]}` or (scanner) `{"type":"vulns","scanned":[…],"vulns":[…]}`, optional `error` |
+| `POST /api/agent/v1/results/{source}` | `{"type":"inventory","records":[…]}` (HTTP sources optionally with `dns`, `vulns`, `vulns_error`), `{"type":"status","statuses":[…]}` or (scanner) `{"type":"vulns","scanned":[…],"vulns":[…]}` or `{"type":"asm",…}`, optional `error` |
 | `POST /api/agent/v1/jobs/{id}/result` | `{"ok":true,"error":"","test":{…}}` |
 
 **Capabilities.** `capabilities` is a list of `netscan`, `snmp`, `http`, `vulnscan`; unknown values are refused (400).
+`features: ["asm"]` adds `asm` to a scanner; unknown features are ignored, and so is the field by older servers.
+A scanner may also send `scan_allow`, its boundary as a list of CIDRs, for display.
 An agent that sends none is a netventory-agent before 0.2.0 (`["netscan","snmp"]`). An agent runs sources of kind
 `agent_<capability>`, and with `http` the HTTP sources assigned to it; `/config`, `/poll` and `/results` ignore sources
 of other kinds (404 for results).
@@ -212,3 +267,12 @@ A running scan job expires after 24 h (other jobs after 30 min).
 `{"external_id": "<asset id>", "cve": "CVE-…" | "NUCLEI-<template-id>", "severity", "cvss", "title",
 "target": "host:port", "template_id"}`. Limits as for inventories (gzip, 32 MiB, 100 000 entries). With `error` set the
 run is recorded as failed, but findings of the assets listed in `scanned` are still stored.
+
+**Attack surface.** An `agent_asm` source has `options` `ports`, `rate`, `vuln_days`, `severity` and `templates`,
+`asm_targets: [{"key", "kind": "ip"|"dns"|"net", "address"|"name"|"cidr"}]`, `asm_exclude` (CIDRs never to contact) and
+`asm_known` (per key: `ports` open at the last scan, `extra` ports from a network scan, `vulns_at`). `run` jobs may name
+targets in `params.asm_keys`. Results arrive in blocks of up to 64 hosts:
+`{"type":"asm", "started_at", "finished_at", "final", "hosts": [...], "nets": [...], "vulns": [...], "error"}`, the last
+with `final: true`. A host has `key`, `state` (`ok`, `unreachable`, `outside`, `excluded`, `unresolved`), `resolved`,
+`services` with `facts`, `vuln_ports` and `vuln_complete`. Netventory ignores hosts that are not marked and answers 409
+`running` while it stores another block; the scanner then tries again.

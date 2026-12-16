@@ -132,7 +132,9 @@ export function AgentsPage() {
                     </td>
                     <td className="text-[12.5px]">{a.hostname || "–"}<div className="font-mono text-[11px] text-fg-soft">{[a.remote_ip, ...a.ips.slice(0, 2)].filter(Boolean).join(" · ")}</div></td>
                     <td className="text-[12.5px]">{a.version || "–"}{a.arch && <span className="ml-1 text-fg-soft">{a.os}/{a.arch}</span>}</td>
-                    <td><div className="flex flex-wrap gap-1">{(a.capabilities ?? []).map((c) => <Badge key={c} tone={c === "vulnscan" ? "crit" : "neutral"} className="whitespace-nowrap">{t(`agents.caps.${c}`, { defaultValue: c })}</Badge>)}</div></td>
+                    <td><div className="flex flex-wrap gap-1">{(a.capabilities ?? []).map((c) => <Badge key={c} tone={c === "vulnscan" || c === "asm" ? "crit" : "neutral"} className="whitespace-nowrap">{t(`agents.caps.${c}`, { defaultValue: c })}</Badge>)}</div>
+                      {a.scan_allow.length > 0 && <div className="mt-1 max-w-[260px] text-[11.5px] text-fg-soft">{t("asm.boundary")}: <span className="break-words font-mono">{a.scan_allow.join(", ")}</span></div>}
+                      {(a.capabilities ?? []).includes("vulnscan") && !a.capabilities.includes("asm") && <div className="mt-1 text-[11.5px] text-fg-soft">{t("agents.asmUpdate")}</div>}</td>
                     <td><Link to="/sources" className="font-semibold hover:text-brand">{a.sources}</Link></td>
                     <td className="whitespace-nowrap text-[12.5px] text-fg-soft">{ago(a.last_seen_at)}</td>
                     <td className="whitespace-nowrap text-right">

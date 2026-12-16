@@ -1,47 +1,26 @@
-import { useState } from "react";
 import { Link } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, ArrowRight, CheckCircle2, CircleAlert, Eye, Info, X } from "lucide-react";
-import { del, get, post } from "../lib/api";
-import { useAuth } from "../lib/auth";
-import { ago, cx, errMsg } from "../lib/util";
-import { Button, Card, Empty, ErrorBox, HealthDot, Modal, PageHeader, Spinner, TypeIcon, healthColor, toast } from "../components/ui";
+import { ArrowRight, CheckCircle2 } from "lucide-react";
+import { get } from "../lib/api";
+import type { AlertGroup } from "../lib/alerts";
+import { ago } from "../lib/util";
+import { Card, ErrorBox, HealthDot, PageHeader, Spinner, TypeIcon, healthColor } from "../components/ui";
+import { CountPill, SeverityIcon } from "./Alerts";
 
-type IssueItem = { id: string; label: string; sub: string; key: string };
-type Issue = { code: string; severity: "crit" | "warn" | "info"; count: number; link: string; items: IssueItem[]; dismissed: number };
-type Dismissed = { code: string; key: string; label: string; created_by: string; created_at: string };
 type Dash = {
   counts: { assets: number; prefixes: number; ips: number; vlans: number; sites: number; connectors: number; candidates: number };
   by_type: { key: string; count: number }[];
   by_health: { key: string; count: number }[];
-  issues: Issue[];
+  issues: AlertGroup[];
   recent: { at: string; username: string; action: string; entity_type: string; entity_id: string; summary: string }[];
 };
 
-function itemLink(code: string, id: string): string | null {
-  if (!id) return null;
-  if (code === "prefix_full") return `/ipam/prefixes/${id}`;
-  if (code === "merge_open") return "/merge";
-  if (code === "connector_error") return `/sources/${id}`;
-  return `/assets/${id}`;
-}
+const SUMMARY = 6; // kinds of alerts shown here, the rest is on the alerts page
 
 export function Dashboard() {
   const { t } = useTranslation();
-  const { can } = useAuth();
-  const qc = useQueryClient();
-  const [showDismissed, setShowDismissed] = useState(false);
   const q = useQuery({ queryKey: ["dashboard"], queryFn: () => get<Dash>("/dashboard"), refetchInterval: 60_000 });
-  const dismissed = useQuery({ queryKey: ["dashboard", "dismissed"], queryFn: () => get<Dismissed[]>("/dashboard/dismissed") });
-  const refresh = () => void qc.invalidateQueries({ queryKey: ["dashboard"] });
-  const dismiss = async (code: string, it: IssueItem) => {
-    try { await post("/dashboard/dismissed", { code, key: it.key, label: it.sub ? `${it.label} · ${it.sub}` : it.label }); refresh(); } catch (e) { toast.err(errMsg(e)); }
-  };
-  const restore = async (d: Dismissed) => {
-    try { await del(`/dashboard/dismissed?code=${encodeURIComponent(d.code)}&key=${encodeURIComponent(d.key)}`); refresh(); } catch (e) { toast.err(errMsg(e)); }
-  };
-  const nDismissed = dismissed.data?.length ?? 0;
   if (q.isLoading) return <Spinner />;
   if (q.error) return <ErrorBox error={q.error} />;
   const d = q.data!;
@@ -74,49 +53,30 @@ export function Dashboard() {
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
-        <Card title={t("dashboard.attention")} pad={false}>
+        <Card title={t("dashboard.attention")} pad={false} className="self-start"
+          actions={<Link to="/alerts" className="text-[12px] text-brand">{t("alerts.openAll")} →</Link>}>
           {d.issues.length === 0 ? (
             <div className="flex items-center gap-3 px-5 py-10 text-fg-soft"><CheckCircle2 className="text-brand" /> {t("dashboard.allGood")}</div>
           ) : (
             <ul className="m-0 list-none divide-y divide-[var(--line)] p-0">
-              {d.issues.map((is) => {
-                const Icon = is.severity === "crit" ? CircleAlert : is.severity === "warn" ? AlertTriangle : Info;
-                const color = is.severity === "crit" ? "text-crit" : is.severity === "warn" ? "text-warn" : "text-brand";
-                return (
-                  <li key={is.code} className="px-5 py-3.5">
-                    <div className="flex items-center gap-3">
-                      <Icon size={18} className={color} />
-                      <Link to={is.link} className="flex-1 font-semibold hover:text-brand">{t(`dashboard.issue.${is.code}`)}</Link>
-                      <span className={cx("rounded-full px-2.5 py-0.5 font-head text-[12px] font-extrabold",
-                        is.severity === "crit" ? "bg-crit/14 text-[#c2412a] dark:text-crit" : is.severity === "warn" ? "bg-warn/15 text-[#9a6a00] dark:text-warn" : "bg-brand/12 text-brand-deep dark:text-brand-lite")}>
-                        {is.count}
-                      </span>
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-1.5 pl-[30px]">
-                      {is.items.map((it) => {
-                        const to = itemLink(is.code, it.id);
-                        const body = <><span className="font-medium">{it.label}</span>{it.sub && <span className="text-fg-soft"> · {it.sub}</span>}</>;
-                        return (
-                          <span key={it.key} className="group inline-flex max-w-[340px] items-center rounded-md border border-line text-[12px] hover:border-brand">
-                            {to ? <Link to={to} className="truncate px-2 py-0.5">{body}</Link> : <span className="truncate px-2 py-0.5">{body}</span>}
-                            {can("editor") && (
-                              <button className="-ml-1 mr-0.5 rounded p-0.5 text-fg-soft opacity-60 hover:bg-soft hover:text-fg group-hover:opacity-100"
-                                title={t("dashboard.ignore")} aria-label={t("dashboard.ignore")} onClick={() => dismiss(is.code, it)}><X size={12} /></button>
-                            )}
-                          </span>
-                        );
-                      })}
-                      {is.count > is.items.length && <Link to={is.link} className="px-1 py-0.5 text-[12px] text-brand">+{is.count - is.items.length} {t("common.more")}</Link>}
-                    </div>
-                  </li>
-                );
-              })}
+              {d.issues.slice(0, SUMMARY).map((is) => (
+                <li key={is.code}>
+                  <Link to={`/alerts?code=${encodeURIComponent(is.code)}`} className="group flex items-center gap-3 px-5 py-3 hover:bg-brand/5">
+                    <SeverityIcon s={is.severity} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold group-hover:text-brand">{t(`dashboard.issue.${is.code}`, { defaultValue: is.code })}</span>
+                      <span className="block truncate text-[12px] text-fg-soft">{is.items.slice(0, 3).map((it) => it.label).join(", ")}{is.count > 3 && " …"}</span>
+                    </span>
+                    <CountPill s={is.severity} n={is.count} />
+                  </Link>
+                </li>
+              ))}
             </ul>
           )}
-          {nDismissed > 0 && (
-            <button className="flex w-full items-center gap-2 border-t border-line px-5 py-2.5 text-left text-[12.5px] text-fg-soft hover:text-brand" onClick={() => setShowDismissed(true)}>
-              <Eye size={13} /> {t("dashboard.ignoredCount", { n: nDismissed })}
-            </button>
+          {d.issues.length > SUMMARY && (
+            <Link to="/alerts" className="block border-t border-line px-5 py-2.5 text-[12.5px] font-semibold text-brand hover:bg-brand/6">
+              {t("alerts.moreKinds", { count: d.issues.length - SUMMARY })}
+            </Link>
           )}
         </Card>
 
@@ -164,22 +124,6 @@ export function Dashboard() {
           </Card>
         </div>
       </div>
-      <Modal open={showDismissed} onClose={() => setShowDismissed(false)} title={t("dashboard.ignoredTitle")} wide>
-        {!dismissed.data?.length ? <Empty>{t("common.noData")}</Empty> : (
-          <table className="data">
-            <tbody>
-              {dismissed.data.map((d) => (
-                <tr key={d.code + d.key}>
-                  <td className="text-[12.5px] text-fg-soft">{t(`dashboard.issue.${d.code}`)}</td>
-                  <td className="text-[13px] font-medium">{d.label || d.key}</td>
-                  <td className="whitespace-nowrap text-[12px] text-fg-soft">{d.created_by} · {ago(d.created_at)}</td>
-                  <td className="text-right">{can("editor") && <Button size="sm" variant="ghost" onClick={() => restore(d)}>{t("dashboard.restore")}</Button>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Modal>
     </>
   );
 }

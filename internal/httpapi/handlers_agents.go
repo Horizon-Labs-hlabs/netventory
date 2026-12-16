@@ -51,6 +51,11 @@ const (
 // assigned to the agent.
 var agentCapabilities = []string{"netscan", "snmp", "http", "vulnscan"}
 
+// capabilityASM marks a scanner that runs agent_asm sources. Agents announce
+// it as a feature, not as a capability: older servers refuse capabilities
+// they do not know, but ignore unknown fields.
+const capabilityASM = "asm"
+
 // defaultAgentCapabilities is assumed for agents that announce none
 // (netventory-agent before capabilities existed).
 var defaultAgentCapabilities = []string{"netscan", "snmp"}
@@ -87,9 +92,12 @@ func agentSupportsKind(caps []string, kind string) error {
 		if need == "http" {
 			msg += "; HTTP sources need netventory-agent 0.2.0 or later"
 		}
+		if need == capabilityASM {
+			msg += "; attack surface scans need netventory-vulnscan 0.2.0 or later"
+		}
 		return errBad("agent_capability", msg)
 	}
-	if need != "vulnscan" && slices.Contains(caps, "vulnscan") {
+	if need != "vulnscan" && need != capabilityASM && slices.Contains(caps, "vulnscan") {
 		return errBad("agent_capability", "a vulnerability scanner agent cannot run "+need+" sources")
 	}
 	return nil
@@ -109,6 +117,7 @@ type agentRow struct {
 	OS           string     `json:"os" db:"os"`
 	IPs          []string   `json:"ips" db:"ips"`
 	Capabilities []string   `json:"capabilities" db:"capabilities"`
+	ScanAllow    []string   `json:"scan_allow" db:"scan_allow"` // networks a scanner may scan; null: not reported
 	RemoteIP     string     `json:"remote_ip" db:"remote_ip"`
 	RegisteredAt *time.Time `json:"registered_at" db:"registered_at"`
 	LastSeenAt   *time.Time `json:"last_seen_at" db:"last_seen_at"`
@@ -117,7 +126,7 @@ type agentRow struct {
 	CreatedAt    time.Time  `json:"created_at" db:"created_at"`
 }
 
-const agentSelect = `SELECT id::text, name, prefix, enabled, poll_interval, hostname, version, arch, os, ips, capabilities, remote_ip,
+const agentSelect = `SELECT id::text, name, prefix, enabled, poll_interval, hostname, version, arch, os, ips, capabilities, coalesce(scan_allow::text[], '{}') AS scan_allow, remote_ip,
 	registered_at, last_seen_at,
 	COALESCE(enabled AND last_seen_at > now() - make_interval(secs => poll_interval * 3), false) AS online,
 	(SELECT count(*) FROM connectors c WHERE c.agent_id = a.id)::int AS sources,
@@ -286,7 +295,7 @@ func (s *Server) enqueueAgentJob(ctx context.Context, connectorID, typ string) (
 func (s *Server) expireAgentJobs(ctx context.Context) {
 	_, _ = s.db.Exec(ctx, `UPDATE agent_jobs j SET state='failed', error='agent did not complete the job in time', finished_at=now()
 		WHERE j.state IN ('pending','running') AND CASE
-			WHEN j.state='running' AND j.type='run' AND EXISTS(SELECT 1 FROM connectors c WHERE c.id=j.connector_id AND c.kind='agent_vulnscan')
+			WHEN j.state='running' AND j.type='run' AND EXISTS(SELECT 1 FROM connectors c WHERE c.id=j.connector_id AND is_scanner_kind(c.kind))
 			THEN coalesce(j.picked_at, j.created_at) < now() - make_interval(secs => $2)
 			ELSE j.created_at < now() - make_interval(secs => $1) END`, agentJobStaleness.Seconds(), agentScanStaleness.Seconds())
 	_, _ = s.db.Exec(ctx, `DELETE FROM agent_jobs WHERE finished_at < now() - interval '7 days'`)
@@ -408,6 +417,28 @@ type agentRegisterInput struct {
 	Protocol int      `json:"protocol"`
 	// Optional; missing means netscan and snmp (netventory-agent).
 	Capabilities *[]string `json:"capabilities"`
+	// Vulnerability scanners only: optional features ("asm") and their local
+	// boundary (NV_SCAN_ALLOW), which netventory shows but cannot change.
+	Features  []string `json:"features"`
+	ScanAllow []string `json:"scan_allow"`
+}
+
+// scannerDetails validates what only a vulnerability scanner reports.
+func (in *agentRegisterInput) scannerDetails(caps []string) ([]string, []netip.Prefix) {
+	if !slices.Contains(caps, "vulnscan") {
+		return caps, nil
+	}
+	if slices.Contains(in.Features, capabilityASM) {
+		caps = append(slices.Clone(caps), capabilityASM)
+		slices.Sort(caps)
+	}
+	var allow []netip.Prefix
+	for _, s := range in.ScanAllow {
+		if p, err := netip.ParsePrefix(strings.TrimSpace(s)); err == nil && len(allow) < 256 {
+			allow = append(allow, p.Masked())
+		}
+	}
+	return caps, allow
 }
 
 // POST /api/agent/v1/register – idempotent; called on every agent start.
@@ -425,6 +456,7 @@ func (s *Server) agentRegister(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	caps, allow := in.scannerDetails(caps)
 	ips := []string{}
 	for _, ip := range in.IPs {
 		if _, err := netip.ParseAddr(strings.TrimSpace(ip)); err == nil && len(ips) < 64 {
@@ -435,8 +467,8 @@ func (s *Server) agentRegister(w http.ResponseWriter, r *http.Request) error {
 	a := agentFrom(r)
 	ctx := r.Context()
 	if _, err := s.db.Exec(ctx, `UPDATE agents SET hostname=$2, version=$3, arch=$4, os=$5, ips=$6, registered_at=now(), last_seen_at=now(), remote_ip=$7,
-		capabilities=$8 WHERE id=$1`,
-		a.ID, truncate(in.Hostname, 255), truncate(in.Version, 64), truncate(in.Arch, 32), truncate(in.OS, 32), ipsJSON, clientIPFrom(r), caps); err != nil {
+		capabilities=$8, scan_allow=$9 WHERE id=$1`,
+		a.ID, truncate(in.Hostname, 255), truncate(in.Version, 64), truncate(in.Arch, 32), truncate(in.OS, 32), ipsJSON, clientIPFrom(r), caps, allow); err != nil {
 		return err
 	}
 	audit.Log(ctx, s.db, agentActor(r), "agent.registered", "agent", a.ID, a.Name,
@@ -494,6 +526,11 @@ type agentSource struct {
 	CAPEM     string `json:"ca_pem,omitempty"`
 	// agent_vulnscan only: the assets of the scope, resolved server-side.
 	ScanTargets *[]engine.ScanTarget `json:"scan_targets,omitempty"`
+	// agent_asm only: what to scan, what never to touch, and what is known
+	// about the hosts (which decides what needs a vulnerability scan).
+	ASMTargets *[]engine.ASMTarget        `json:"asm_targets,omitempty"`
+	ASMExclude []string                   `json:"asm_exclude,omitempty"`
+	ASMKnown   map[string]engine.ASMKnown `json:"asm_known,omitempty"`
 }
 
 type agentConfig struct {
@@ -573,6 +610,21 @@ func (s *Server) buildAgentConfig(ctx context.Context, agentID string) (*agentCo
 			src.Options = vulnscanAgentOptions(src.Options)
 			src.Secret = map[string]string{}
 			src.StatusInterval = 0 // no status runs
+		case engine.KindASM:
+			sc, err := engine.ResolveASM(ctx, s.db)
+			if err != nil {
+				return nil, err
+			}
+			src.ASMTargets = &sc.Targets
+			for _, p := range sc.Exclude {
+				src.ASMExclude = append(src.ASMExclude, p.String())
+			}
+			if src.ASMKnown, err = engine.ASMKnownHosts(ctx, s.db, src.ID, sc); err != nil {
+				return nil, err
+			}
+			src.Options = asmAgentOptions(src.Options)
+			src.Secret = map[string]string{}
+			src.StatusInterval = 0
 		}
 		out.Sources = append(out.Sources, src)
 	}
@@ -606,6 +658,20 @@ func vulnscanAgentOptions(o map[string]string) map[string]string {
 		out["rate"] = v
 	}
 	out["templates"] = strings.Join(engine.SplitList(strings.ToLower(o["templates"])), ",")
+	return out
+}
+
+// asmAgentOptions returns the options of an attack surface scan with
+// defaults. The view (internal, external) only matters for the assessment.
+func asmAgentOptions(o map[string]string) map[string]string {
+	out := vulnscanAgentOptions(o)
+	out["ports"], out["vuln_days"] = "common", "7"
+	if v := strings.Join(engine.SplitList(o["ports"]), ","); v != "" {
+		out["ports"] = v
+	}
+	if v := o["vuln_days"]; v != "" {
+		out["vuln_days"] = v
+	}
 	return out
 }
 
@@ -658,11 +724,12 @@ func (s *Server) checkAgentSource(ctx context.Context, in *connectorInput) error
 	return nil
 }
 
-// scansUsingPrefix returns the names of agent network scans that scan the IPAM prefix.
+// scansUsingPrefix returns the names of agent network scans that scan the
+// IPAM prefix; a subnet on the attack surface list counts as one.
 func (s *Server) scansUsingPrefix(ctx context.Context, prefixID string) ([]string, error) {
-	rows, err := s.db.Query(ctx, `SELECT name FROM connectors WHERE kind IN ('agent_netscan','agent_vulnscan')
-		AND lower($1) = ANY(regexp_split_to_array(lower(COALESCE(config->'options'->>'prefix_ids','')), '[\s,;]+'))
-		ORDER BY name`, prefixID)
+	rows, err := s.db.Query(ctx, `SELECT name FROM (SELECT name FROM connectors WHERE kind IN ('agent_netscan','agent_vulnscan')
+		AND lower($1::text) = ANY(regexp_split_to_array(lower(COALESCE(config->'options'->>'prefix_ids','')), '[\s,;]+'))
+		UNION ALL SELECT 'Attack Surface Management' FROM asm_targets WHERE prefix_id::text = lower($1::text)) x ORDER BY name`, prefixID)
 	if err != nil {
 		return nil, err
 	}
@@ -698,6 +765,11 @@ type agentResultInput struct {
 	Records    []connector.Record `json:"records"`
 	Statuses   []connector.Status `json:"statuses"`
 	Error      string             `json:"error"`
+	// type "asm": one block of an attack surface scan (see docs/agents.md).
+	Hosts []engine.ASMHost `json:"hosts"`
+	Nets  []engine.ASMNet  `json:"nets"`
+	Final bool             `json:"final"`
+
 	// type "vulns": the assets fully scanned in this run and the findings.
 	// HTTP sources also send vulns (and dns) with an inventory; null means
 	// the source does not provide them or is not set up for them, so the
@@ -757,6 +829,13 @@ func (s *Server) agentResults(w http.ResponseWriter, r *http.Request) error {
 		err = s.engine.IngestVulns(ctx, id, in.Scanned, in.vulns(), runErr)
 	case kind == engine.KindVulnscan:
 		return errBad("invalid_type", "type must be vulns for this source")
+	case kind == engine.KindASM && in.Type == "asm":
+		if len(in.Hosts) > engine.MaxASMBlock || len(in.Nets) > engine.MaxASMBlock {
+			return &apiError{http.StatusRequestEntityTooLarge, "too_many_records", "too many hosts in one upload"}
+		}
+		_, err = s.engine.IngestASM(ctx, id, engine.ASMResult{Hosts: in.Hosts, Nets: in.Nets, Vulns: in.vulns(), Final: in.Final, StartedAt: in.StartedAt}, runErr)
+	case kind == engine.KindASM:
+		return errBad("invalid_type", "type must be asm for this source")
 	case in.Type == "inventory":
 		err = s.engine.IngestInventory(ctx, id, in.Records, runErr, engine.InventoryExtras{DNS: in.DNS, Vulns: in.Vulns, VulnsError: in.VulnsError})
 	case in.Type == "status":
@@ -772,6 +851,10 @@ func (s *Server) agentResults(w http.ResponseWriter, r *http.Request) error {
 		// recorded as a failed run; nothing else to report
 	default:
 		return err
+	}
+	if in.Type == "asm" {
+		writeJSON(w, 200, map[string]any{"ok": true, "hosts": len(in.Hosts)})
+		return nil
 	}
 	if in.Type == "vulns" {
 		writeJSON(w, 200, map[string]any{"ok": true, "scanned": len(in.Scanned), "vulns": len(in.vulns())})
@@ -872,6 +955,24 @@ type customOID struct {
 	Mode string `json:"mode"`
 }
 
+// validateTemplateOptions checks the options both scanner kinds share:
+// minimum severity, template selection and rate.
+func validateTemplateOptions(o map[string]string) error {
+	if v := o["severity"]; v != "" && !slices.Contains(vulnSeverities, v) {
+		return errBad("invalid_option", "severity must be one of "+strings.Join(vulnSeverities, ", "))
+	}
+	tpls := splitList(o["templates"])
+	if len(tpls) > 50 {
+		return errBad("invalid_option", "templates: at most 50 entries")
+	}
+	for _, t := range tpls {
+		if len(t) > 100 || !templateRe.MatchString(t) {
+			return errBad("invalid_option", "templates: invalid tag or template id "+truncate(t, 100))
+		}
+	}
+	return intOption(o, "rate", 1, 500)
+}
+
 // validateAgentSource checks the options and credentials of agent kinds.
 func validateAgentSource(in *connectorInput) error {
 	o := in.Options
@@ -924,19 +1025,7 @@ func validateAgentSource(in *connectorInput) error {
 				return errBad("invalid_option", "tags: tag too long")
 			}
 		}
-		if v := o["severity"]; v != "" && !slices.Contains(vulnSeverities, v) {
-			return errBad("invalid_option", "severity must be one of "+strings.Join(vulnSeverities, ", "))
-		}
-		tpls := splitList(o["templates"])
-		if len(tpls) > 50 {
-			return errBad("invalid_option", "templates: at most 50 entries")
-		}
-		for _, t := range tpls {
-			if len(t) > 100 || !templateRe.MatchString(t) {
-				return errBad("invalid_option", "templates: invalid tag or template id "+truncate(t, 100))
-			}
-		}
-		if err := intOption(o, "rate", 1, 500); err != nil {
+		if err := validateTemplateOptions(o); err != nil {
 			return err
 		}
 		if v := o["scan_new_assets"]; v != "" && v != "true" && v != "false" {
@@ -948,6 +1037,25 @@ func validateAgentSource(in *connectorInput) error {
 		}
 		if in.InventoryInterval < 86400 {
 			return errBad("invalid_interval", "a vulnerability scan runs at most once a day (inventory interval >= 86400 s)")
+		}
+	case engine.KindASM:
+		if err := validateTemplateOptions(o); err != nil {
+			return err
+		}
+		if err := validatePorts(o["ports"]); err != nil {
+			return err
+		}
+		if err := intOption(o, "vuln_days", 1, 90); err != nil {
+			return err
+		}
+		if v := o["view"]; v != "" && v != "internal" && v != "external" {
+			return errBad("invalid_option", "view must be internal or external")
+		}
+		if in.InventoryInterval == 0 {
+			in.InventoryInterval = 86400
+		}
+		if in.InventoryInterval < 86400 {
+			return errBad("invalid_interval", "an attack surface scan runs at most once a day (inventory interval >= 86400 s)")
 		}
 	case "agent_snmp":
 		hosts := splitList(o["hosts"])

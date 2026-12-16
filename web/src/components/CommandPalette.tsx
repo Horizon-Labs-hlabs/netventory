@@ -29,7 +29,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const res = useQuery({ queryKey: ["search", dq], queryFn: () => get<Hit[]>("/search?q=" + encodeURIComponent(dq)), enabled: open && dq.length > 0 });
 
   const pages: Item[] = useMemo(() => [
-    ["/", t("nav.dashboard")], ["/assets", t("nav.assets")], ["/applications", t("nav.applications")], ["/vulnerabilities", t("nav.vulns")], ["/dns", t("nav.dns")], ["/ipam", t("nav.prefixes")], ["/ipam/addresses", t("nav.addresses")],
+    ["/", t("nav.dashboard")], ["/alerts", t("nav.alerts")], ["/assets", t("nav.assets")], ["/applications", t("nav.applications")], ["/vulnerabilities", t("nav.vulns")], ["/asm", t("nav.asm")], ["/dns", t("nav.dns")], ["/ipam", t("nav.prefixes")], ["/ipam/addresses", t("nav.addresses")],
     ["/ipam/vlans", t("nav.vlans")], ["/ipam/vrfs", t("nav.vrfs")], ["/sites", t("nav.sites")], ["/map", t("nav.map")], ["/heatmap", t("nav.heatmap")],
     ["/sources", t("nav.sources")], ["/merge", t("nav.merge")], ["/costs", t("nav.costs")], ["/profile", t("nav.profile")], ["/admin/users", t("nav.users")],
     ["/admin/settings", t("nav.settings")], ["/admin/audit", t("nav.audit")],

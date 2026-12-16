@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Combine, ExternalLink, Eye, EyeOff, GitBranch, Lock, Pencil, Plus, Scissors, Star, Trash2, Zap } from "lucide-react";
-import { RELATION_TYPES, VULNSCAN, del, get, patch, post, type Asset, type AssetDetail, type AuditEntry, type Health, type Prefix, type SourceRecord } from "../lib/api";
+import { RELATION_TYPES, del, get, isScannerKind, patch, post, type Asset, type AssetDetail, type AuditEntry, type Health, type Prefix, type SourceRecord } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ago, cx, errMsg, fmtDate } from "../lib/util";
 import { AssetForm } from "../components/AssetForm";
@@ -12,6 +12,8 @@ import { StatusPanel } from "../components/Monitoring";
 import { AssetVulnsTab } from "./Vulnerabilities";
 import {
   Badge, Button, Card, Copy, Empty, ErrorBox, Field, HealthBadge, HealthDot, KV, Modal, PageHeader, SourceChip, Spinner, Tabs, TypeIcon, toast, useConfirm, IpScopeBadge } from "../components/ui";
+import { AssetGraphCard } from "../components/AssetGraph";
+import { AsmMark } from "../components/AsmMark";
 import { AssetDnsCard, IpDnsCell } from "../components/DnsLinks";
 import { AssetCostsTab } from "../components/AssetCosts";
 import { useMoney } from "../lib/costs";
@@ -30,7 +32,7 @@ export function AssetDetailPage() {
   const [merge, setMerge] = useState(false);
   const confirm = useConfirm();
   const q = useQuery({ queryKey: ["asset", id], queryFn: () => get<AssetDetail>(`/assets/${id}`), refetchInterval: 60_000 });
-  const refresh = () => qc.invalidateQueries({ queryKey: ["asset", id] });
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ["asset-graph"] }); return qc.invalidateQueries({ queryKey: ["asset", id] }); };
 
   if (q.isLoading) return <Spinner />;
   if (q.error) return <ErrorBox error={q.error} />;
@@ -183,6 +185,7 @@ function Overview({ d, onRefresh, goMonitoring }: { d: AssetDetail; onRefresh: (
           <KV label={t("common.updated")}>{ago(a.updated_at)}</KV>
         </dl>
       </Card>
+      <AssetGraphCard assetId={a.id} className="lg:col-span-3" />
       {recs.length > 0 && (
         <Card title={t("asset.monitoring")} className="lg:col-span-3" actions={<button className="text-[12px] text-brand" onClick={goMonitoring}>{t("common.details")} →</button>}>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -245,7 +248,7 @@ function NetworkTab({ d, onRefresh }: { d: AssetDetail; onRefresh: () => void })
                     <td><IpDnsCell dnsName={ip.dns_name} names={ip.dns_names} /></td>
                     <td><Badge>{t(`ipam.ipStatus.${ip.status}`)}</Badge></td>
                     <td>{ip.source ? <SourceChip kind={ip.source} /> : <span className="text-[12px] text-fg-soft">{t("rel.manual")}</span>}</td>
-                    <td className="whitespace-nowrap text-right">{can("editor") && (
+                    <td className="whitespace-nowrap text-right"><AsmMark value={ip.address} />{can("editor") && (
                       <div className="inline-flex items-center gap-1">
                         <button className={cx(iconBtn, ip.is_primary ? "text-brand" : "hover:text-brand")}
                           title={ip.is_primary ? t("asset.unsetPrimary") : t("asset.makePrimaryHint", { scope: t(ip.public ? "asset.external" : "asset.internal") })}
@@ -559,7 +562,7 @@ function SourcesTab({ d, onRefresh }: { d: AssetDetail; onRefresh: () => void })
               {r.gone && <Badge tone="warn">{t("asset.gone")}</Badge>}
             </div>
             <div className="mt-2 text-[11.5px] text-fg-soft">{t("common.lastSeen")} {ago(r.last_seen_at)} · {t("common.created")} {fmtDate(r.first_seen_at)}</div>
-            {can("editor") && r.kind !== VULNSCAN && d.records.filter((x) => x.kind !== VULNSCAN).length > 1 && (
+            {can("editor") && !isScannerKind(r.kind) && d.records.filter((x) => !isScannerKind(x.kind)).length > 1 && (
               <Button size="sm" variant="ghost" className="mt-2 -ml-2" icon={<Scissors size={13} />} onClick={() => split(r)}>{t("asset.split")}</Button>
             )}
           </div>

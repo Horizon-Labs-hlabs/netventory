@@ -70,6 +70,7 @@ jobs:
       - name: placeholder web/dist for go:embed
         run: mkdir -p web/dist && touch web/dist/index.html
       - run: go test -count=1 -v -run 'TestSQLStatements' ./internal/db/
+      - run: go test -count=1 -v -run 'TestDB' ./internal/httpapi/
 
   web:
     runs-on: ubuntu-24.04

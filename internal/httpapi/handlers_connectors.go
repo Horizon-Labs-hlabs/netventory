@@ -28,6 +28,9 @@ var connectorSchema = map[string]struct{ secrets, options []string }{
 		[]string{"vrf_id", "hosts", "port", "version", "profile", "custom_oids", "type", "vendor", "timeout", "retries"}},
 	// Network vulnerability scan (netventory-vulnscan); no credentials.
 	"agent_vulnscan": {[]string{}, []string{"targets", "prefix_ids", "asset_types", "tags", "severity", "templates", "rate", "scan_new_assets"}},
+	// Attack surface scan (netventory-vulnscan 0.2.0 or later) of the marked
+	// targets, see handlers_asm.go; no credentials.
+	"agent_asm": {[]string{}, []string{"view", "ports", "rate", "vuln_days", "severity", "templates"}},
 }
 
 type connectorRow struct {

@@ -248,6 +248,11 @@ func (e *Engine) finishRun(ctx context.Context, runID int64, id, kind string, st
 	}
 	_, _ = e.db.Exec(ctx, `UPDATE connectors SET `+col+`=now(), last_error=$2 WHERE id=$1`, id, msg)
 	_, _ = e.db.Exec(ctx, `DELETE FROM connector_runs WHERE connector_id=$1 AND id NOT IN (SELECT id FROM connector_runs WHERE connector_id=$1 ORDER BY id DESC LIMIT 200)`, id)
+	if kind == "inventory" && runErr == nil {
+		if err := e.RelinkASM(ctx); err != nil {
+			slog.Warn("linking scanned hosts to assets failed", "err", err)
+		}
+	}
 }
 
 func truncate(s string, n int) string {
@@ -773,9 +778,9 @@ func recompute(ctx context.Context, tx pgx.Tx, assetID string, prio map[string][
 	}
 	cur["name"], cur["type"], cur["hostname"], cur["fqdn"], cur["vendor"], cur["model"], cur["serial"], cur["os"], cur["os_version"] = name, typ, host, fqdn, vendor, model, serial, os, osv
 	cur["environment"], cur["url"] = env, appURL
-	// Scanner records (agent_vulnscan) only carry findings, never asset fields.
+	// Scanner records (is_scanner_kind) only carry findings, never asset fields.
 	rows, err := tx.Query(ctx, `SELECT c.kind, s.data FROM source_records s JOIN connectors c ON c.id=s.connector_id
-		WHERE s.asset_id=$1 AND NOT s.gone AND c.kind <> 'agent_vulnscan'`, assetID)
+		WHERE s.asset_id=$1 AND NOT s.gone AND NOT is_scanner_kind(c.kind)`, assetID)
 	if err != nil {
 		return false, err
 	}
@@ -806,7 +811,7 @@ func recompute(ctx context.Context, tx pgx.Tx, assetID string, prio map[string][
 	_, err = tx.Exec(ctx, `UPDATE assets SET name=$2, type=$3, hostname=$4, fqdn=$5, vendor=$6, model=$7, serial=$8, os=$9, os_version=$10,
 		environment=$12, url=$13,
 		last_seen_at=(SELECT max(s.last_seen_at) FROM source_records s JOIN connectors c ON c.id=s.connector_id
-			WHERE s.asset_id=$1 AND NOT s.gone AND c.kind <> 'agent_vulnscan'),
+			WHERE s.asset_id=$1 AND NOT s.gone AND NOT is_scanner_kind(c.kind)),
 		updated_at=CASE WHEN $11 THEN now() ELSE updated_at END WHERE id=$1`,
 		assetID, truncate(out["name"], 200), out["type"], out["hostname"], out["fqdn"], out["vendor"], out["model"], out["serial"], out["os"], out["os_version"], changed,
 		truncate(out["environment"], 100), truncate(out["url"], 500))

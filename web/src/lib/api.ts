@@ -124,7 +124,7 @@ export interface Connector {
 }
 export interface Agent {
   id: string; name: string; token_prefix: string; enabled: boolean; poll_interval: number; hostname: string; version: string; arch: string; os: string;
-  ips: string[]; capabilities: string[]; remote_ip: string; registered_at: string | null; last_seen_at: string | null; online: boolean; sources: number; created_at: string;
+  ips: string[]; capabilities: string[]; scan_allow: string[]; remote_ip: string; registered_at: string | null; last_seen_at: string | null; online: boolean; sources: number; created_at: string;
 }
 export interface AgentJob {
   id: string; agent_id: string; connector_id: string; type: "run" | "test"; state: "pending" | "running" | "done" | "failed";
@@ -132,11 +132,14 @@ export interface AgentJob {
 }
 export const isAgentKind = (kind: string) => kind.startsWith("agent_");
 export const VULNSCAN = "agent_vulnscan";
+export const ASM = "agent_asm";
+/** Both run on netventory-vulnscan and report findings, not inventory. */
+export const isScannerKind = (kind: string) => kind === VULNSCAN || kind === ASM;
 /** Mirrors the server: an agent runs agent_<capability> sources and, with "http", the HTTP sources; a scanner never runs inventory sources. */
 export const agentCanRun = (a: Agent, kind: string) => {
   const need = isAgentKind(kind) ? kind.replace(/^agent_/, "") : "http";
   const caps = a.capabilities ?? [];
-  return caps.includes(need) && (need === "vulnscan" || !caps.includes("vulnscan"));
+  return caps.includes(need) && (isScannerKind(kind) || !caps.includes("vulnscan"));
 };
 export interface AuditEntry {
   id: number; at: string; username: string; ip: string; action: string; entity_type: string; entity_id: string; summary: string; diff: unknown;

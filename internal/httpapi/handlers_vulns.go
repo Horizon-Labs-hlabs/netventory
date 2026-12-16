@@ -28,7 +28,7 @@ type vulnGroup struct {
 	FirstSeen time.Time `json:"first_seen" db:"first_seen"`
 	Accepted  bool      `json:"accepted" db:"accepted"`
 	// Source kinds that report the CVE; Confirmed: on at least one asset
-	// both Wazuh and the network scanner (agent_vulnscan) report it.
+	// both Wazuh and a network scanner (agent_vulnscan, agent_asm) report it.
 	Sources   []string `json:"sources" db:"sources"`
 	Confirmed bool     `json:"confirmed" db:"confirmed"`
 }
@@ -89,7 +89,7 @@ func (s *Server) listVulns(w http.ResponseWriter, r *http.Request) error {
 		(array_remove(array_agg(DISTINCT v.package), ''))[1:6] AS packages, bool_or(v.fixed_version<>'') AS fixable,
 		min(v.first_seen_at) AS first_seen, EXISTS(SELECT 1 FROM accepted_vulnerabilities x WHERE x.cve=v.cve) AS accepted,
 		array_agg(DISTINCT v.source ORDER BY v.source) AS sources,
-		bool_or(CASE WHEN v.source='agent_vulnscan' THEN EXISTS(SELECT 1 FROM vulnerabilities w
+		bool_or(CASE WHEN is_scanner_kind(v.source) THEN EXISTS(SELECT 1 FROM vulnerabilities w
 			JOIN source_records ws ON ws.id=w.source_record_id AND NOT ws.gone JOIN connectors wc ON wc.id=ws.connector_id
 			WHERE w.cve=v.cve AND ws.asset_id=v.asset_id AND wc.kind='wazuh') ELSE false END) AS confirmed
 		FROM (` + openVulns + `) v WHERE ` + strings.Join(where, " AND ") + ` GROUP BY v.cve`

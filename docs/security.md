@@ -46,6 +46,8 @@
 - Netventory only hands out known assets of the source's scope (`scan_targets`), template tags/IDs (validated `[a-z0-9_-]`, max. 50), a minimum severity and a rate (1–500/s). It cannot send templates, code or commands; the scanner only runs the signed templates baked into its image, without code/JavaScript/headless templates and without out-of-band callbacks.
 - Scanner sources hold no credentials. The scanner container needs no host network and no capabilities (`--cap-drop ALL`, read-only, `no-new-privileges`, `noexec` tmpfs, PID and memory limits); on top of Docker's default seccomp profile the scanner installs its own in-process seccomp filter at start (no `execve`, `ptrace`, namespaces, `bpf`, `io_uring`) and refuses to start without it.
 - Scanner results can only replace findings of assets that exist and lie in the source's scope; they never create, link, move or describe assets (no reconcile, no field values, no duplicate detection).
+- Attack surface scans (`agent_asm`) only cover targets an admin marked. Exclusions always win, and the scanner checks both, like its own boundary, again for every resolved address. It reports `NV_SCAN_ALLOW` for display only.
+- Everything an attack surface scan returns (titles, headers, banners, certificates) comes from systems that may be hostile. The server drops hosts that are not marked, limits sizes and counts, removes control characters and stores plain text; the UI never renders it as HTML. Cookie values are not collected.
 - The server side adds no dependencies.
 
 ## Supply chain

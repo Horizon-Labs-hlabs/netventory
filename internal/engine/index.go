@@ -45,10 +45,10 @@ func loadIndex(ctx context.Context, q queryer) (*index, error) {
 		base[id] = reconcile.FromRecord(r, "")
 	}
 	rows.Close()
-	// Scanner records (agent_vulnscan) describe no identity: they must not
+	// Scanner records (is_scanner_kind) describe no identity: they must not
 	// add match keys, nor make two scanned assets look like one source's.
 	rows, err = q.Query(ctx, `SELECT s.asset_id::text, s.connector_id::text, s.data FROM source_records s JOIN connectors c ON c.id=s.connector_id
-		WHERE s.asset_id IS NOT NULL AND NOT s.gone AND c.kind <> 'agent_vulnscan'`)
+		WHERE s.asset_id IS NOT NULL AND NOT s.gone AND NOT is_scanner_kind(c.kind)`)
 	if err != nil {
 		return nil, err
 	}

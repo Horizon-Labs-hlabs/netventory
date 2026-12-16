@@ -7,6 +7,7 @@ import { del, get, patch, post, type Asset, type DNSRecord } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ago, cx, errMsg, fmtDate } from "../lib/util";
 import { Badge, Button, Empty, ErrorBox, Field, Modal, PageHeader, SourceChip, Spinner, toast, useConfirm } from "../components/ui";
+import { AsmMark } from "../components/AsmMark";
 import { AssetPicker } from "../components/AssetPicker";
 import { DnsLinkCell } from "../components/DnsLinks";
 
@@ -108,7 +109,7 @@ export function DnsPage() {
                     </td>
                     <td>{r.source ? <span title={r.connector_name ?? ""}><SourceChip kind={r.source} /></span> : <span className="text-[12px] text-fg-soft">{t("rel.manual")}</span>}</td>
                     <td className="whitespace-nowrap text-[12.5px] text-fg-soft">{r.check_at ? ago(r.check_at) : "–"}</td>
-                    <td className="whitespace-nowrap text-right">{can("editor") && (
+                    <td className="whitespace-nowrap text-right"><AsmMark value={r.name} />{can("editor") && (
                       <div className="inline-flex gap-1">
                         <button className="rounded p-1 text-fg-soft hover:bg-soft hover:text-brand" title={t("common.edit")} aria-label={t("common.edit")} onClick={() => setEdit(r)}><Pencil size={14} /></button>
                         {!r.connector_id && <button className="rounded p-1 text-fg-soft hover:bg-soft hover:text-crit" title={t("common.delete")} aria-label={t("common.delete")} onClick={() => remove(r)}><Trash2 size={14} /></button>}

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, CheckCircle2, Pencil, PlugZap, RefreshCw, Search, Trash2, XCircle } from "lucide-react";
-import { del, get, isAgentKind, post, type AgentJob, type Connector, type SourceRecord } from "../lib/api";
+import { ASM, del, get, isAgentKind, isScannerKind, post, type AgentJob, type Connector, type SourceRecord } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import i18n from "../lib/i18n";
 import { ago, errMsg, fmtDate } from "../lib/util";
@@ -16,6 +16,8 @@ function runSummary(s: Record<string, number | string>, kind: string) {
   if (kind === "agent_vulnscan") {
     parts.push(i18n.t("scan.runStat", { n: s.scanned ?? 0 }));
     if (s.ignored) parts.push(i18n.t("scan.runIgnored", { n: s.ignored }));
+  } else if (kind === ASM) {
+    return i18n.t("asm.runStat", { hosts: s.reachable ?? 0, total: s.hosts ?? 0, services: s.services ?? 0, vulns: s.vulnerabilities ?? 0, changes: s.changes ?? 0 });
   } else if (kind !== "pihole") parts.push(i18n.t("sources.stats", { records: s.records ?? 0, created: s.created ?? 0, linked: s.linked ?? 0, suggested: s.suggested ?? 0, gone: s.gone ?? 0 }));
   if (s.dns_records != null) parts.push(i18n.t("dns.runStat", { n: s.dns_records }));
   if (s.vulnerabilities != null) parts.push(i18n.t("vuln.runStat", { n: s.vulnerabilities }));
@@ -48,7 +50,7 @@ export function SourceDetailPage() {
   const q = useQuery({ queryKey: ["connector", id], queryFn: () => get<{ connector: Connector; runs: Run[] }>(`/connectors/${id}`),
     refetchInterval: (qq) => (qq.state.data?.connector.running ? 2500 : 30_000) });
   const [rq, setRq] = useState("");
-  const recs = useQuery({ queryKey: ["records", id, rq], enabled: !!q.data && q.data.connector.kind !== "agent_vulnscan", queryFn: () => get<SourceRecord[]>(`/records?connector=${id}&q=${encodeURIComponent(rq)}`) });
+  const recs = useQuery({ queryKey: ["records", id, rq], enabled: !!q.data && !isScannerKind(q.data.connector.kind), queryFn: () => get<SourceRecord[]>(`/records?connector=${id}&q=${encodeURIComponent(rq)}`) });
   const [edit, setEdit] = useState(false);
   const [test, setTest] = useState<TestRes | null>(null);
   const [testing, setTesting] = useState(false);
@@ -142,7 +144,9 @@ export function SourceDetailPage() {
         </Card>
       </div>
 
-      {c.kind === "agent_vulnscan" ? <ScanStatus id={c.id} /> : <Card title={t("sources.raw")} pad={false} actions={
+      {c.kind === "agent_vulnscan" ? <ScanStatus id={c.id} /> : c.kind === ASM ? (
+        <Card title={t("asm.title")}><p className="mb-2 mt-0 text-[13px] text-fg-soft">{t("asm.sourceInfo")}</p><Link to="/asm" className="text-[13px] font-semibold text-brand">{t("asm.toPage")} →</Link></Card>
+      ) : <Card title={t("sources.raw")} pad={false} actions={
         <div className="relative w-56"><Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-soft" /><input className="input !py-1 !pl-7 text-[12.5px]" value={rq} onChange={(e) => setRq(e.target.value)} placeholder={t("common.search")} /></div>
       }>
         <div className="max-h-[560px] overflow-y-auto scroll-thin">

@@ -7,6 +7,7 @@ import { del, get, patch, type IP } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { cx, errMsg } from "../lib/util";
 import { Badge, Button, Copy, Empty, ErrorBox, PageHeader, SourceChip, Spinner, TypeIcon, toast, useConfirm, IpScopeBadge } from "../components/ui";
+import { AsmMark } from "../components/AsmMark";
 import { IpDnsCell } from "../components/DnsLinks";
 import { AssignIP, HideIP } from "./AssetDetail";
 
@@ -61,7 +62,7 @@ export function AddressesPage() {
                     <td><IpDnsCell dnsName={ip.dns_name} names={ip.dns_names} /></td>
                     <td><Badge>{t(`ipam.ipStatus.${ip.status}`)}</Badge></td>
                     <td>{ip.source ? <SourceChip kind={ip.source} /> : <span className="text-[12px] text-fg-soft">{t("rel.manual")}</span>}</td>
-                    <td className="whitespace-nowrap text-right">{can("editor") && (
+                    <td className="whitespace-nowrap text-right"><AsmMark value={ip.address} />{can("editor") && (
                       <div className="inline-flex items-center gap-1">
                         {ip.asset_id && <button className={cx(iconBtn, ip.is_primary ? "text-brand" : "hover:text-brand")}
                           title={ip.is_primary ? t("asset.unsetPrimary") : t("asset.makePrimaryHint", { scope: t(ip.public ? "asset.external" : "asset.internal") })}

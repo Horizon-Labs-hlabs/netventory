@@ -6,6 +6,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- **Alerts** have their own page (`/alerts`) with every entry, filters by severity and kind, and a search. Entries can
+  be ignored and restored as before; a second tab lists what is ignored. The menu shows the number of open critical
+  alerts and warnings. The API is `GET /api/alerts?severity=&code=&q=&limit=`.
+- **Dependency map per asset** on the asset overview: what the asset depends on is on the left, what depends on it on
+  the right, with its subnets and DNS names. A second level can be switched on, and every box leads to its page. The
+  API is `GET /api/assets/{id}/graph?depth=1|2`.
+- **Attack Surface Management** (`/asm`). Admins mark public addresses, DNS names, wildcards (`*.example.com`) and
+  IPAM subnets as attack surface, or exclude single targets. A netventory-vulnscan 0.2.0 or later scans exactly these
+  targets: open TCP ports, services, software and versions, HTTP headers, cookies, banners, TLS, certificates and
+  vulnerabilities. The page shows targets, ports, software and headers, certificates, vulnerabilities, a history of
+  changes and the marks with their coverage. Each target has a page with its findings and the dependency map of its
+  asset. See `docs/agents.md`.
+- **Alerts from the attack surface**: critical to medium vulnerabilities, administration and database ports, unknown
+  and new systems, new ports, expired or expiring certificates, outdated TLS, lost security headers, names that moved,
+  targets outside the scanner's boundary and overdue scans. Changes are worked off with *Done*. Adding an unknown
+  system to the inventory closes its alert.
+- New source kind *Attack surface (agent)* (`agent_asm`). The source states whether the scanner stands inside or
+  outside the network, because an open port means something different in each case.
+- The agents page shows the scan boundary (`NV_SCAN_ALLOW`) a scanner reports, and the mark dialog says when a target
+  lies outside. Netventory cannot change the boundary.
+
+### Changed
+- The dashboard shows a short summary of the alerts, worst first, that leads to the new page.
+
+### Fixed
+- DNS entries in the needs-attention list linked to an asset that does not exist. They now open the DNS inventory.
+- Tab bars showed a needless vertical scrollbar in browsers with classic scrollbars.
+
 ### Security
 - Release images carry a GitHub build provenance attestation, like the agent and the scanner. Verify it with
   `gh attestation verify` (see `SECURITY.md`).

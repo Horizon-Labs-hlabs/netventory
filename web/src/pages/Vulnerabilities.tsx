@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, ExternalLink, Radar, Search, ShieldAlert, ShieldCheck, Wrench } from "lucide-react";
-import { SEVERITIES, VULNSCAN, del, get, post, type VulnFinding, type VulnGroup, type VulnSummary } from "../lib/api";
+import { SEVERITIES, del, get, isScannerKind, post, type VulnFinding, type VulnGroup, type VulnSummary } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ago, cx, errMsg, fmtDate } from "../lib/util";
 import { Badge, Button, Card, Empty, ErrorBox, Field, Modal, PageHeader, SeverityBadge, SourceChip, Spinner, TypeIcon, toast } from "../components/ui";
@@ -20,7 +20,7 @@ export function advisoryURL(id: string): string | null {
 export function VulnOrigin({ sources, confirmed }: { sources: string[]; confirmed: boolean }) {
   const { t } = useTranslation();
   if (confirmed) return <span title={t("vuln.confirmedHint")}><Badge tone="crit" className="whitespace-nowrap font-sans"><ShieldAlert size={11} /> {t("vuln.confirmed")}</Badge></span>;
-  if (sources.length > 0 && sources.every((x) => x === VULNSCAN)) return <span title={t("vuln.networkFindingHint")}><Badge tone="warn" className="whitespace-nowrap font-sans"><Radar size={11} /> {t("vuln.networkFinding")}</Badge></span>;
+  if (sources.length > 0 && sources.every(isScannerKind)) return <span title={t("vuln.networkFindingHint")}><Badge tone="warn" className="whitespace-nowrap font-sans"><Radar size={11} /> {t("vuln.networkFinding")}</Badge></span>;
   return null;
 }
 
@@ -253,7 +253,7 @@ export function AssetVulnsTab({ assetId }: { assetId: string }) {
                 <tr key={i} className={cx("cursor-pointer", v.accepted && "opacity-55")} onClick={() => setOpen(v.cve)}>
                   <td className="max-w-[360px]">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12.5px] font-semibold"><span className="whitespace-nowrap">{v.cve}</span>{v.accepted && <Badge>{t("vuln.acceptedBadge")}</Badge>}
-                      {first && <VulnOrigin sources={srcs} confirmed={srcs.includes("wazuh") && srcs.includes(VULNSCAN)} />}</div>
+                      {first && <VulnOrigin sources={srcs} confirmed={srcs.includes("wazuh") && srcs.some(isScannerKind)} />}</div>
                     {v.title && <div className="truncate text-[12px] text-fg-soft" title={v.title}>{v.title}</div>}
                   </td>
                   <td><SeverityBadge s={v.severity} cvss={v.cvss} /></td>

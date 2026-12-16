@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowLeft, Pencil, Plus, Radar, Sparkles, Trash2 } from "lucide-react";
 import { del, get, post, type IP, type Prefix } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { AsmPrefixButton } from "../components/AsmMark";
 import { intToV4, parseCidr, v4ToInt } from "../lib/ip";
 import { cx, errMsg } from "../lib/util";
 import { PrefixForm } from "../components/PrefixForm";
@@ -86,6 +87,7 @@ export function PrefixDetailPage() {
         actions={<>
           {!p.is_pool && <Button variant="primary" icon={<Sparkles size={15} />} onClick={nextFree}>{t("ipam.nextFree")}</Button>}
           {can("editor") && <Button icon={<Plus size={15} />} onClick={() => setChild(true)}>{t("ipam.newPrefix")}</Button>}
+          <AsmPrefixButton prefixId={id} />
           {can("admin") && <Button icon={<Radar size={15} />} onClick={() => setScan(true)}>{t("agents.scanPrefix")}</Button>}
           {can("editor") && <Button icon={<Pencil size={15} />} onClick={() => setEdit(true)}>{t("common.edit")}</Button>}
           {can("editor") && <Button variant="danger" icon={<Trash2 size={15} />} onClick={remove} />}

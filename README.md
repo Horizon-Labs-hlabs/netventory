@@ -79,6 +79,8 @@ without a security agent for known CVEs. It ships as a single ~30 MB container n
 - **Vulnerability management**: every CVE from Wazuh (hosts), the Trivy Operator (container images) and the network
   vulnerability scanner (devices without an agent) in one view – by severity, affected assets and fix availability, with
   audited risk acceptance. CVEs reported by Wazuh and confirmed by the scanner are marked *Confirmed (network)*.
+- **Attack Surface Management**: mark public addresses, names, wildcards and subnets, and the scanner collects open ports,
+  software and versions, telling HTTP headers, certificates and vulnerabilities. Every critical change raises an alert.
 - **Velero backup check** for Kubernetes applications: failed, partial or outdated backups are flagged.
 - **Coverage gaps**: servers without monitoring, systems without a security agent, assets no source reports any more.
 - **Cloud hygiene** for Hetzner: servers without firewall, admin ports open to the world, unused IPs and volumes,
@@ -97,8 +99,10 @@ without a security agent for known CVEs. It ships as a single ~30 MB container n
 - Every DNS name is linked to its **IP address, subnet, application and asset** – automatically or pinned by hand.
 
 ### Visualisation and daily work
-- **Needs-attention dashboard** instead of vanity numbers: conflicts, full subnets, expiring warranties, EOL systems,
-  missing owners, stale assets, connector errors, vulnerabilities, DNS and backup problems.
+- **Alerts page** instead of vanity numbers: conflicts, full subnets, expiring warranties, EOL systems, missing owners,
+  stale assets, connector errors, vulnerabilities, attack surface changes, DNS and backup problems. Filter, search, work them off or ignore
+  them. The dashboard shows the summary.
+- **Dependency map per asset**: what it depends on, what depends on it, its subnets and DNS names, all clickable.
 - **Network map** (topology graph grouped by site or subnet, coloured by health) and a **heatmap** of all subnets.
 - **⌘K / Ctrl+K search** for IPs, MACs, host names, serial numbers, CIDRs and DNS names.
 - German and English UI, light and dark mode.
@@ -118,6 +122,8 @@ without a security agent for known CVEs. It ships as a single ~30 MB container n
 | **Asset detail** – one asset, merged from vCenter, Checkmk and Wazuh | **Subnet grid** – every address at a glance, next free IP (dark mode) |
 | <img src="docs/screenshots/dns.png" alt="DNS inventory with resolution and service checks, linked to applications, assets and subnets"> | <img src="docs/screenshots/vulnerabilities.png" alt="Vulnerabilities from Wazuh and the Trivy Operator by severity (dark mode)"> |
 | **DNS inventory** – resolution, service and certificate checks | **Vulnerabilities** – CVEs from Wazuh and Trivy (dark mode) |
+| <img src="docs/screenshots/alerts.png" alt="Alerts page: IP conflicts, critical systems and CVEs with search, severity filters and an ignore button"> | <img src="docs/screenshots/attack-surface.png" alt="Attack Surface Management: marked names with their asset, open ports, detected software and vulnerabilities (dark mode)"> |
+| **Alerts** – everything that needs attention, worked off in one list | **Attack Surface Management** – what your names and addresses reveal (dark mode) |
 | <img src="docs/screenshots/monitoring.png" alt="Monitoring and security tab of an asset: Checkmk services and open problems, Wazuh agent, CVEs and CIS hardening score, Proxmox state"> | <img src="docs/screenshots/sources.png" alt="Data sources: Checkmk, Pi-hole, Proxmox VE, Rancher, Wazuh and VMware vCenter (dark mode)"> |
 | **Monitoring & security** – Checkmk, Wazuh and hypervisor status per asset | **Data sources** – API connectors and agent sources (dark mode) |
 | <img src="docs/screenshots/heatmap.png" alt="Heatmap of subnets per site, coloured by health"> | <img src="docs/screenshots/agents.png" alt="Agents page: remote collectors with status, host, version and architecture"> |
@@ -162,7 +168,7 @@ and `NV_TRUSTED_PROXIES`. Release images are published to `ghcr.io/horizon-labs-
 ### Try it with demo data
 
 `cmd/netventory-demo` fills an empty database with a fictional company (three sites, ~120 assets, Proxmox, vCenter,
-Rancher, Checkmk, Wazuh and Pi-hole data, agents with network scan and SNMP results, CVEs and DNS checks). It runs as a separate stack on port 8090:
+Rancher, Checkmk, Wazuh and Pi-hole data, agents with network scan and SNMP results, CVEs, DNS checks and an attack surface). It runs as a separate stack on port 8090:
 
 ```bash
 cd deploy && ./gen-secrets.sh   # once
@@ -211,6 +217,7 @@ are never returned by the API. The UI never queries the source systems live – 
 | Network scan (via agent) | none – a [netventory-agent](https://github.com/Horizon-Labs-hlabs/netventory-agent) inside the network | live hosts, MAC + vendor, reverse DNS, open TCP ports | host up/down |
 | SNMP (via agent) | SNMP v2c community or v3 user (read-only) | switches, firewalls, Synology/QNAP NAS, custom OIDs: model, serial, firmware, interfaces, LLDP neighbours | reachability, ports, disks/RAID |
 | Vulnerability scan (via agent) | none – a [netventory-vulnscan](https://github.com/Horizon-Labs-hlabs/netventory-vulnscan) inside the network, limited by its local `NV_SCAN_ALLOW` | findings (CVE or template ID, host:port) of known assets in scope; never creates assets | – |
+| Attack surface (via agent) | none – the same scanner (0.2.0 or later), inside or outside the network | open ports, services, software, headers, certificates and findings of the targets marked as attack surface; never creates assets | – |
 
 **Rancher:** platform namespaces (`kube-*`, `cattle-*`, `fleet-*`, `cert-manager`, `ingress-nginx`, …) are skipped by
 default – override with the *exclude namespaces* option. Findings of skipped workloads are attached to the cluster asset.
@@ -246,6 +253,10 @@ known assets for vulnerabilities over the network with signed, built-in template
 operator allows locally (`NV_SCAN_ALLOW` – Netventory cannot widen that), can scan new assets as soon as an inventory
 reports them, and marks CVEs that Wazuh reports and the network scan confirms as *Confirmed (network)*.
 See [docs/agents.md](docs/agents.md#vulnerability-scanner).
+
+The same scanner watches your **attack surface**: admins mark what is theirs, and only that is scanned. For the view of
+an attacker, run it on a server outside your network. See
+[docs/agents.md](docs/agents.md#attack-surface-agent_asm).
 
 ## Security
 

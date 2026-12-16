@@ -11,6 +11,9 @@ import { Layout } from "./components/Layout";
 import { Spinner, Toaster } from "./components/ui";
 import { LoginPage } from "./pages/Login";
 import { Dashboard } from "./pages/Dashboard";
+import { AlertsPage } from "./pages/Alerts";
+import { AsmPage } from "./pages/Asm";
+import { AsmHostPage } from "./pages/AsmHost";
 import { AssetsPage } from "./pages/Assets";
 import { AssetDetailPage } from "./pages/AssetDetail";
 import { ApplicationsPage } from "./pages/Applications";
@@ -76,6 +79,9 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/login" element={<LoginPage />} />
             <Route element={<Protected><Layout /></Protected>}>
               <Route index element={<Dashboard />} />
+              <Route path="alerts" element={<AlertsPage />} />
+              <Route path="asm" element={<AsmPage />} />
+              <Route path="asm/hosts/:id" element={<AsmHostPage />} />
               <Route path="assets" element={<AssetsPage />} />
               <Route path="assets/:id" element={<AssetDetailPage />} />
               <Route path="applications" element={<ApplicationsPage />} />

@@ -3,17 +3,18 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
-  AppWindow, AtSign, Boxes, RadioTower, Cable, Combine, Globe, Grid3x3, Languages, LayoutDashboard, LogOut, MapPin, Menu, Moon, Network, PlugZap, ScrollText,
+  AppWindow, AtSign, Bell, Boxes, RadioTower, Cable, Combine, Crosshair, Globe, Grid3x3, Languages, LayoutDashboard, LogOut, MapPin, Menu, Moon, Network, PlugZap, ScrollText,
   Search, ShieldAlert, Settings, Share2, Sun, SunMoon, UserCog, UserRound, Users, Wallet, Waypoints, X,
 } from "lucide-react";
 import { get, post, type Settings as AppSettings } from "../lib/api";
+import { openAlerts, type AlertGroup } from "../lib/alerts";
 import { useAuth } from "../lib/auth";
 import { setLanguage } from "../lib/i18n";
 import { cx, getTheme, setTheme, type Theme } from "../lib/util";
 import { CommandPalette } from "./CommandPalette";
 import { LogoMark, Wordmark } from "./Logo";
 
-function Item({ to, icon, children, badge, end }: { to: string; icon: ReactNode; children: ReactNode; badge?: number; end?: boolean }) {
+function Item({ to, icon, children, badge, badgeTitle, end }: { to: string; icon: ReactNode; children: ReactNode; badge?: number; badgeTitle?: string; end?: boolean }) {
   return (
     <NavLink to={to} end={end}
       className={({ isActive }) => cx("group flex items-center gap-3 rounded-lg px-3 py-[7px] text-[13.5px] transition-colors",
@@ -22,7 +23,7 @@ function Item({ to, icon, children, badge, end }: { to: string; icon: ReactNode;
         <>
           <span className={cx(isActive ? "text-brand-lite" : "text-mist-soft group-hover:text-mist")}>{icon}</span>
           <span className="flex-1">{children}</span>
-          {!!badge && <span className="rounded-full bg-coral px-1.5 text-[10.5px] font-bold text-white">{badge}</span>}
+          {!!badge && <span title={badgeTitle} className="rounded-full bg-coral px-1.5 text-[10.5px] font-bold text-white">{badge > 999 ? "999+" : badge}</span>}
         </>
       )}
     </NavLink>
@@ -48,7 +49,7 @@ export function Layout() {
   const [mobile, setMobile] = useState(false);
   const [theme, setThemeState] = useState<Theme>(getTheme());
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => get<AppSettings>("/settings"), staleTime: 60_000 });
-  const dash = useQuery({ queryKey: ["dashboard"], queryFn: () => get<{ counts: { candidates: number } }>("/dashboard"), staleTime: 30_000 });
+  const dash = useQuery({ queryKey: ["dashboard"], queryFn: () => get<{ counts: { candidates: number }; issues: AlertGroup[] }>("/dashboard"), staleTime: 30_000 });
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -91,9 +92,11 @@ export function Layout() {
       <nav className="flex-1 overflow-y-auto px-3 pb-4 scroll-thin">
         <Group label={t("nav.overview")}>
           <Item to="/" end icon={<LayoutDashboard size={17} />}>{t("nav.dashboard")}</Item>
+          <Item to="/alerts" icon={<Bell size={17} />} badge={openAlerts(dash.data?.issues)} badgeTitle={t("alerts.badge")}>{t("nav.alerts")}</Item>
           <Item to="/map" icon={<Share2 size={17} />}>{t("nav.map")}</Item>
           <Item to="/heatmap" icon={<Grid3x3 size={17} />}>{t("nav.heatmap")}</Item>
           <Item to="/vulnerabilities" icon={<ShieldAlert size={17} />}>{t("nav.vulns")}</Item>
+          <Item to="/asm" icon={<Crosshair size={17} />}>{t("nav.asm")}</Item>
         </Group>
         <Group label={t("assets.kicker")}>
           <Item to="/assets" icon={<Boxes size={17} />}>{t("nav.assets")}</Item>

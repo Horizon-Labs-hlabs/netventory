@@ -14,8 +14,8 @@ import (
 	"netventory/internal/engine"
 )
 
-// seedAgents adds two netventory-agents with one source each and pushes
-// results through the same ingest path real agents use.
+// seedAgents adds netventory-agents and a vulnerability scanner with one source
+// each and pushes results through the same ingest path real agents use.
 func seedAgents(ctx context.Context, pool *pgxpool.Pool, eng *engine.Engine) error {
 	agent := func(name, host, arch, ip, seen string) (string, error) {
 		tok := make([]byte, 32)
@@ -129,5 +129,15 @@ func seedAgents(ctx context.Context, pool *pgxpool.Pool, eng *engine.Engine) err
 		}
 		ssts = append(ssts, st)
 	}
-	return eng.IngestStatus(ctx, snmp, ssts, nil)
+	if err := eng.IngestStatus(ctx, snmp, ssts, nil); err != nil {
+		return err
+	}
+	scanner, err := agent("internet-scanner", "scan01", "amd64", "198.51.100.20", "9 seconds")
+	if err != nil {
+		return err
+	}
+	if _, err := pool.Exec(ctx, `UPDATE agents SET version='0.2.0', capabilities=ARRAY['asm','vulnscan'], scan_allow=ARRAY['81.200.16.0/28']::cidr[] WHERE id=$1`, scanner); err != nil {
+		return err
+	}
+	return seedASM(ctx, pool, eng, scanner)
 }

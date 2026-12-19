@@ -1,7 +1,12 @@
-<p align="center"><img src="docs/logo-lockup.jpg" alt="Netventory – open-source IPAM and IT asset management" width="420"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo.svg" alt="Netventory" width="420">
+  </picture>
+</p>
 
 <p align="center">
-  <b>Self-hosted IPAM, IT asset inventory and lightweight CMDB – kept up to date automatically by the tools you already run.</b>
+  <b>IT asset management, IPAM, security and observability in one self-hosted component –<br>kept up to date automatically by the tools you already run.</b>
 </p>
 
 <p align="center">
@@ -13,8 +18,9 @@
   <img alt="PostgreSQL 18" src="https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white">
 </p>
 
-**Netventory** is an open-source **IP address management (IPAM)** and **IT asset management** tool for admins, homelabs
-and small to mid-sized IT teams. It answers the everyday questions in one place:
+**Netventory** is an open-source tool that unites **IT asset management**, **IP address management (IPAM)**, **security**
+and **observability** – one component instead of four tools side by side. It is made for admins, homelabs and small to
+mid-sized IT teams and answers the everyday questions in one place:
 
 - *What runs in my environment?* – servers, VMs, containers, clients, switches, access points, firewalls, cloud resources,
   Kubernetes clusters and business applications.
@@ -23,8 +29,8 @@ and small to mid-sized IT teams. It answers the everyday questions in one place:
 - *Is it healthy, monitored, backed up and patched?*
 
 Instead of yet another spreadsheet that is outdated after a week, Netventory **pulls its data from the systems you already
-run** – Proxmox VE, VMware vCenter, Checkmk, Wazuh, Rancher/Kubernetes, Pi-hole and Hetzner Cloud – merges duplicates into one asset and
-shows what needs attention. Where no API exists, a small **agent** scans the network and polls switches, firewalls and NAS
+run** – Proxmox VE, VMware vCenter, Checkmk, Wazuh, Rancher/Kubernetes, Pi-hole and Hetzner Cloud – merges duplicates
+into one asset and shows what needs attention. Where no API exists, a small **agent** scans the network and polls switches, firewalls and NAS
 devices over SNMP – also in branch offices and segments the server cannot reach – and an optional scanner checks devices
 without a security agent for known CVEs. It ships as a single ~30 MB container next to PostgreSQL.
 

@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- **Fleet: your settings now come from the Secret `netventory-values`**, so the public URL (`config.baseURL`, required
+  for OIDC) and the trusted proxies no longer have to be written into the public `fleet.yaml`. If you deploy with the
+  `fleet.yaml` of this repository, create the Secret before you update: without it Fleet stops the rollout. Plain
+  `helm install` and Docker Compose are not affected. See `docs/kubernetes.md`.
+
 ## [0.12.1] – 2026-12-20
 
 ### Changed

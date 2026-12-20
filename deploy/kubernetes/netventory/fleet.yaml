@@ -16,9 +16,14 @@ helm:
       tag: latest
       # Written by the release workflow after every release (newest signed image).
       digest: "sha256:caf77395c2439a225af58c5c58e8b49752816cdb521916761ca677c69a2fdda7"
-    config:
-      baseURL: ""
-      trustedProxies: ""
+  # Your own settings (public URL, proxies, ...) live in a Secret in your cluster, not in
+  # this public file. It must exist before the rollout and wins over the values above.
+  # See docs/kubernetes.md.
+  valuesFrom:
+    - secretKeyRef:
+        name: netventory-values
+        namespace: netventory
+        key: values.yaml
 
 # Per-cluster overrides, selected via cluster labels in Rancher, e.g.:
 # targetCustomizations:
@@ -27,6 +32,5 @@ helm:
 #       matchLabels: { env: prod }
 #     helm:
 #       values:
-#         config: { baseURL: https://netventory.example.com }
 #         postgres: { instances: 3, storage: { size: 50Gi } }
 

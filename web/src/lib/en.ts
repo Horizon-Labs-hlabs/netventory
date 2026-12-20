@@ -1,7 +1,7 @@
 import type { Dict } from "./de";
 
 const en: Dict = {
-  app: { tagline: "Asset & IPAM software", by: "by Horizon Labs" },
+  app: { tagline: "Security observability", by: "by Horizon Labs" },
   nav: {
     asm: "Attack Surface Management",
     alerts: "Alerts",

@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <b>IT asset management, IPAM, security and observability in one self-hosted component –<br>kept up to date automatically by the tools you already run.</b>
+  <b>Security observability for your whole IT. Self-hosted,<br>and kept up to date automatically by the tools you already run.</b>
 </p>
 
 <p align="center">
@@ -18,21 +18,23 @@
   <img alt="PostgreSQL 18" src="https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white">
 </p>
 
-**Netventory** is an open-source tool that unites **IT asset management**, **IP address management (IPAM)**, **security**
-and **observability** – one component instead of four tools side by side. It is made for admins, homelabs and small to
-mid-sized IT teams and answers the everyday questions in one place:
+**Netventory** is an open-source **security observability** tool. It connects your **attack surface**, **vulnerabilities**,
+**monitoring** and **backup status** with every server, IP address and application you run. Asset management, IPAM and DNS
+are built in: they give each finding its context. It is made for admins, homelabs and small to mid-sized IT teams and
+answers the everyday questions in one place:
 
+- *What can be reached from outside, and what does it reveal?*
+- *Which systems are vulnerable, unmonitored or without a working backup?*
 - *What runs in my environment?* – servers, VMs, containers, clients, switches, access points, firewalls, cloud resources,
   Kubernetes clusters and business applications.
 - *Which IP addresses are in use, which are free, and which subnet and VLAN do they belong to?*
 - *How does everything depend on each other – and what breaks if this host goes down?*
-- *Is it healthy, monitored, backed up and patched?*
 
 Instead of yet another spreadsheet that is outdated after a week, Netventory **pulls its data from the systems you already
 run** – Proxmox VE, VMware vCenter, Checkmk, Wazuh, Rancher/Kubernetes, Pi-hole and Hetzner Cloud – merges duplicates
 into one asset and shows what needs attention. Where no API exists, a small **agent** scans the network and polls switches, firewalls and NAS
-devices over SNMP – also in branch offices and segments the server cannot reach – and an optional scanner checks devices
-without a security agent for known CVEs. It ships as a single ~30 MB container next to PostgreSQL.
+devices over SNMP – also in branch offices and segments the server cannot reach. An optional **scanner** watches your attack
+surface and checks devices without a security agent for known CVEs. It ships as a single ~30 MB container next to PostgreSQL.
 
 **Website:** [hlabs.biz/netventory.html](https://hlabs.biz/netventory.html) · made by [Horizon Labs](https://hlabs.biz) · licensed under the [AGPL-3.0](LICENSE).
 
@@ -53,6 +55,18 @@ without a security agent for known CVEs. It ships as a single ~30 MB container n
 - [Contributing](#contributing) · [Changelog](CHANGELOG.md) · [License](#license)
 
 ## Features
+
+### Security, monitoring and backup status
+- **Attack Surface Management**: mark public addresses, names, wildcards and subnets, and the scanner collects open ports,
+  software and versions, telling HTTP headers, certificates and vulnerabilities. Every critical change raises an alert.
+- **Monitoring & security** per asset: Checkmk host and service state, Wazuh agent state and SCA score.
+- **Vulnerability management**: every CVE from Wazuh (hosts), the Trivy Operator (container images) and the network
+  vulnerability scanner (devices without an agent) in one view – by severity, affected assets and fix availability, with
+  audited risk acceptance. CVEs reported by Wazuh and confirmed by the scanner are marked *Confirmed (network)*.
+- **Velero backup check** for Kubernetes applications: failed, partial or outdated backups are flagged.
+- **Coverage gaps**: servers without monitoring, systems without a security agent, assets no source reports any more.
+- **Cloud hygiene** for Hetzner: servers without firewall, admin ports open to the world, unused IPs and volumes,
+  orphaned snapshots, expiring certificates, unhealthy load-balancer targets and publicly readable buckets.
 
 ### IPAM – IP address management
 - Subnet tree for IPv4 and IPv6 with utilisation bars, VRFs (overlapping address spaces) and VLANs.
@@ -79,18 +93,6 @@ without a security agent for known CVEs. It ships as a single ~30 MB container n
   SMBIOS/BIOS UUID (including VMware serial ↔ UUID), MAC, FQDN, host name and IP.
 - Uncertain matches land in a **merge queue** with a side-by-side comparison; every merge can be split again.
 - Per-field source priority; manual edits are locked against being overwritten by a sync.
-
-### Monitoring, security and backup status
-- **Monitoring & security** per asset: Checkmk host and service state, Wazuh agent state and SCA score.
-- **Vulnerability management**: every CVE from Wazuh (hosts), the Trivy Operator (container images) and the network
-  vulnerability scanner (devices without an agent) in one view – by severity, affected assets and fix availability, with
-  audited risk acceptance. CVEs reported by Wazuh and confirmed by the scanner are marked *Confirmed (network)*.
-- **Attack Surface Management**: mark public addresses, names, wildcards and subnets, and the scanner collects open ports,
-  software and versions, telling HTTP headers, certificates and vulnerabilities. Every critical change raises an alert.
-- **Velero backup check** for Kubernetes applications: failed, partial or outdated backups are flagged.
-- **Coverage gaps**: servers without monitoring, systems without a security agent, assets no source reports any more.
-- **Cloud hygiene** for Hetzner: servers without firewall, admin ports open to the world, unused IPs and volumes,
-  orphaned snapshots, expiring certificates, unhealthy load-balancer targets and publicly readable buckets.
 
 ### Costs and cost planning
 - **Cost per resource** from Hetzner list prices: per month and accrued so far, per asset and in the asset list.
@@ -124,8 +126,8 @@ without a security agent for known CVEs. It ships as a single ~30 MB container n
 
 | | |
 |---|---|
-| <img src="docs/screenshots/asset.png" alt="Asset detail with internal and external IP, merged sources (vCenter, Checkmk, Wazuh) and monitoring status"> | <img src="docs/screenshots/subnet.png" alt="Subnet detail with address grid, free ranges and next free IP (dark mode)"> |
-| **Asset detail** – one asset, merged from vCenter, Checkmk and Wazuh | **Subnet grid** – every address at a glance, next free IP (dark mode) |
+| <img src="docs/screenshots/asset.png" alt="Asset detail with its dependency map, IP addresses and merged sources"> | <img src="docs/screenshots/subnet.png" alt="Subnet detail with address grid, free ranges and next free IP (dark mode)"> |
+| **Asset detail** – one asset from several sources, with its dependencies | **Subnet grid** – every address at a glance, next free IP (dark mode) |
 | <img src="docs/screenshots/dns.png" alt="DNS inventory with resolution and service checks, linked to applications, assets and subnets"> | <img src="docs/screenshots/vulnerabilities.png" alt="Vulnerabilities from Wazuh and the Trivy Operator by severity (dark mode)"> |
 | **DNS inventory** – resolution, service and certificate checks | **Vulnerabilities** – CVEs from Wazuh and Trivy (dark mode) |
 | <img src="docs/screenshots/alerts.png" alt="Alerts page: IP conflicts, critical systems and CVEs with search, severity filters and an ignore button"> | <img src="docs/screenshots/attack-surface.png" alt="Attack Surface Management: marked names with their asset, open ports, detected software and vulnerabilities (dark mode)"> |
@@ -139,19 +141,23 @@ All screenshots show the fictional demo environment – see [Try it with demo da
 
 ## Why Netventory?
 
-| | Netventory | Typical IPAM-only tool | Typical hardware ITAM | Spreadsheet |
+| | Netventory | Typical IPAM or inventory tool | Typical vulnerability scanner | Typical monitoring |
 |---|:---:|:---:|:---:|:---:|
-| IP addresses, subnets, VLANs, VRFs | ✅ | ✅ | – | manual |
-| Servers, VMs, network devices, applications | ✅ | partly | ✅ | manual |
-| Dependencies and impact analysis | ✅ | – | – | – |
-| Kept current by connectors (hypervisors, monitoring, EDR, Kubernetes, DNS) | ✅ | rarely | rarely | – |
+| Attack surface: open ports, software, certificates | ✅ | – | partly | partly |
+| Vulnerabilities (CVEs) per asset | ✅ | – | ✅ | – |
+| Monitoring and backup status per asset | ✅ from your systems | – | – | ✅ |
+| Gaps: servers without monitoring or security agent | ✅ | – | – | – |
+| Dependencies and impact analysis | ✅ | partly | – | partly |
+| IP addresses, subnets, VLANs, VRFs | ✅ | ✅ | – | – |
+| Servers, VMs, network devices, applications | ✅ | ✅ | partly | partly |
 | Duplicate detection across sources | ✅ | – | – | – |
-| Monitoring, vulnerability and backup status per asset | ✅ | – | – | – |
-| Footprint | 1 container + PostgreSQL | varies | varies | – |
+| Footprint | 1 container + PostgreSQL | varies | varies | varies |
 
 Netventory deliberately stays **lightweight**: no Redis, no worker cluster, no plugin zoo. If you need a full data-centre
 infrastructure management (DCIM) suite with cabling and power modelling, a tool such as NetBox may suit you better –
-Netventory focuses on *knowing what you have, where it sits on the network and whether it is healthy* with minimal effort.
+Netventory focuses on *knowing what you have, what is exposed and whether it is healthy* with minimal effort.
+
+It does not replace your monitoring or a SIEM: it collects no logs and no metrics, but shows their results next to each asset.
 
 ## Quick start (Docker Compose)
 

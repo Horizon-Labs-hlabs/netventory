@@ -1,6 +1,6 @@
 // Deutsch, "Du" – kurze, ruhige Texte.
 const de = {
-  app: { tagline: "Asset- & IPAM-Software", by: "von Horizon Labs" },
+  app: { tagline: "Security Observability", by: "von Horizon Labs" },
   nav: {
     asm: "Attack Surface Management",
     alerts: "Alarme",

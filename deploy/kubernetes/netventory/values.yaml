@@ -51,7 +51,7 @@ affinity: {}
 # Secret <release>-db-app; nothing has to be created by hand.
 postgres:
   instances: 1
-  image: ghcr.io/cloudnative-pg/postgresql:18.7-202611300810-minimal-trixie@sha256:84dec7a9ef8f378ce785742f66dd5659ebcae8674c062298e74d8d3672dfebab
+  image: ghcr.io/cloudnative-pg/postgresql:18.7-202612210809-minimal-trixie@sha256:ab3f69f6704b134a409636e74c0f7f6c6550826511687d9ae720ff0488612da0
   storage:
     size: 10Gi
     storageClass: ""

@@ -30,7 +30,7 @@ jobs:
       - run: go vet ./...
       - run: go test -race -count=1 ./...
       - name: govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       # The connectors are a separate module (shared with netventory-agent).
       - name: connector module
         working-directory: connector
@@ -38,12 +38,12 @@ jobs:
           test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
           go vet ./...
           go test -race -count=1 ./...
-          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
           test "$(go list -m all | wc -l)" -eq 1 || { echo "the connector module must stay free of dependencies"; go list -m all; exit 1; }
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with: { version: v2.15.0 }
+        with: { version: v2.16.0 }
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with: { version: v2.15.0, working-directory: connector }
+        with: { version: v2.16.0, working-directory: connector }
 
   # Prepares every SQL statement found in the Go source against a freshly
   # migrated database (internal/db/sqlcheck_test.go).
@@ -80,7 +80,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26 }
-      - run: npm install --global --ignore-scripts pnpm@12.25.1
+      - run: npm install --global --ignore-scripts pnpm@12.30.1
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm audit --audit-level=moderate
       - run: pnpm run build
@@ -106,3 +106,37 @@ jobs:
         run: |
           test "$(docker image inspect netventory:ci --format '{{.Config.User}}')" = "65532:65532"
           size=$(docker image inspect netventory:ci --format '{{.Size}}'); echo "image size: $size"; test "$size" -lt 41943040
+
+  # The database images are built by others and pinned by digest here. A daily
+  # scan shows when a newer build fixes something: then raise the pin.
+  database-image:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Read the pinned images
+        id: img
+        run: |
+          cnpg=$(sed -nE 's|^  image: (ghcr\.io/cloudnative-pg/postgresql:[^ ]+@sha256:[0-9a-f]{64})$|\1|p' deploy/kubernetes/netventory/values.yaml)
+          compose=$(sed -nE 's|^    image: (postgres:[^ ]+@sha256:[0-9a-f]{64})$|\1|p' deploy/docker-compose.yml)
+          test -n "$cnpg" && test -n "$compose" || { echo "pinned database image not found"; exit 1; }
+          echo "cnpg=$cnpg" >> "$GITHUB_OUTPUT"
+          echo "compose=$compose" >> "$GITHUB_OUTPUT"
+      # Report only: the official image often waits weeks for Alpine fixes, and
+      # its gosu (old Go version) is not used because the container starts as uid 70.
+      - name: Trivy, Docker Compose image (report)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.img.outputs.compose }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          skip-files: usr/local/bin/gosu
+          exit-code: "0"
+      - name: Trivy, Kubernetes image (fail on fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.img.outputs.cnpg }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"

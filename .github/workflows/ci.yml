@@ -106,3 +106,37 @@ jobs:
         run: |
           test "$(docker image inspect netventory:ci --format '{{.Config.User}}')" = "65532:65532"
           size=$(docker image inspect netventory:ci --format '{{.Size}}'); echo "image size: $size"; test "$size" -lt 41943040
+
+  # The database images are built by others and pinned by digest here. A daily
+  # scan shows when a newer build fixes something: then raise the pin.
+  database-image:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Read the pinned images
+        id: img
+        run: |
+          cnpg=$(sed -nE 's|^  image: (ghcr\.io/cloudnative-pg/postgresql:[^ ]+@sha256:[0-9a-f]{64})$|\1|p' deploy/kubernetes/netventory/values.yaml)
+          compose=$(sed -nE 's|^    image: (postgres:[^ ]+@sha256:[0-9a-f]{64})$|\1|p' deploy/docker-compose.yml)
+          test -n "$cnpg" && test -n "$compose" || { echo "pinned database image not found"; exit 1; }
+          echo "cnpg=$cnpg" >> "$GITHUB_OUTPUT"
+          echo "compose=$compose" >> "$GITHUB_OUTPUT"
+      # Report only: the official image often waits weeks for Alpine fixes, and
+      # its gosu (old Go version) is not used because the container starts as uid 70.
+      - name: Trivy, Docker Compose image (report)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.img.outputs.compose }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          skip-files: usr/local/bin/gosu
+          exit-code: "0"
+      - name: Trivy, Kubernetes image (fail on fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.img.outputs.cnpg }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"

@@ -12,6 +12,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   `fleet.yaml` of this repository, create the Secret before you update: without it Fleet stops the rollout. Plain
   `helm install` and Docker Compose are not affected. See `docs/kubernetes.md`.
 
+### Security
+- Newer builds of the pinned PostgreSQL 18.7 images with fixes in OpenSSL, glibc and other system libraries. The
+  database restarts once when the new image is rolled out.
+- The daily CI run also scans the pinned PostgreSQL images and fails when a fix is available for the Kubernetes image.
+
 ## [0.12.1] – 2026-12-20
 
 ### Changed

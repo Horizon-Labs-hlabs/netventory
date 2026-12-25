@@ -30,7 +30,7 @@ jobs:
       - run: go vet ./...
       - run: go test -race -count=1 ./...
       - name: govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       # The connectors are a separate module (shared with netventory-agent).
       - name: connector module
         working-directory: connector
@@ -38,12 +38,12 @@ jobs:
           test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
           go vet ./...
           go test -race -count=1 ./...
-          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
           test "$(go list -m all | wc -l)" -eq 1 || { echo "the connector module must stay free of dependencies"; go list -m all; exit 1; }
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with: { version: v2.15.0 }
+        with: { version: v2.16.0 }
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with: { version: v2.15.0, working-directory: connector }
+        with: { version: v2.16.0, working-directory: connector }
 
   # Prepares every SQL statement found in the Go source against a freshly
   # migrated database (internal/db/sqlcheck_test.go).
@@ -80,7 +80,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26 }
-      - run: npm install --global --ignore-scripts pnpm@12.25.1
+      - run: npm install --global --ignore-scripts pnpm@12.30.1
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm audit --audit-level=moderate
       - run: pnpm run build

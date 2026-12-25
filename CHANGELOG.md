@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   for OIDC) and the trusted proxies no longer have to be written into the public `fleet.yaml`. If you deploy with the
   `fleet.yaml` of this repository, create the Secret before you update: without it Fleet stops the rollout. Plain
   `helm install` and Docker Compose are not affected. See `docs/kubernetes.md`.
+- Updated Go modules (`golang.org/x/crypto` 0.62.0, `golang.org/x/text` 0.45.0, `go-oidc` 3.22.0), web packages
+  (React Router 8.5.5, Vite 8.4.4, TypeScript 7.1.2 and others) and build tools. None of them fixes a vulnerability
+  known in 0.12.1.
 
 ### Security
 - Newer builds of the pinned PostgreSQL 18.7 images with fixes in OpenSSL, glibc and other system libraries. The

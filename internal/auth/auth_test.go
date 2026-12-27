@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -52,5 +53,43 @@ func TestTOTPReplay(t *testing.T) {
 	}
 	if _, ok := VerifyTOTP(secret, "081804", now, c); ok {
 		t.Fatal("replayed code accepted")
+	}
+}
+
+func TestLimiter(t *testing.T) {
+	l := NewLimiter(time.Minute, 3)
+	now := time.Unix(1e9, 0)
+	l.now = func() time.Time { return now }
+	for i := range 4 {
+		if l.Allow("a") != (i < 3) {
+			t.Fatalf("attempt %d", i)
+		}
+	}
+	if !l.Allow("b") {
+		t.Fatal("other keys are independent")
+	}
+	now = now.Add(time.Minute)
+	if !l.Allow("a") || l.Allow("a") {
+		t.Fatal("one token per interval")
+	}
+	// A flood of keys neither grows without bound nor blocks new ones.
+	l.max = 100
+	for i := range 1000 {
+		now = now.Add(time.Millisecond)
+		if !l.Allow(fmt.Sprint("flood", i)) {
+			t.Fatal("new key refused under flood")
+		}
+	}
+	if len(l.entries) > 100 {
+		t.Fatalf("%d entries", len(l.entries))
+	}
+}
+
+func TestNetKey(t *testing.T) {
+	if NetKey("2001:db8:1:2:3::4") != NetKey("2001:db8:1:2::9") || NetKey("2001:db8:1:2::9") == NetKey("2001:db8:1:3::9") {
+		t.Fatal("IPv6 must be grouped by /64")
+	}
+	if NetKey("192.0.2.1") != "192.0.2.1" {
+		t.Fatal("IPv4 stays as it is")
 	}
 }

@@ -19,6 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Newer builds of the pinned PostgreSQL 18.7 images with fixes in OpenSSL, glibc and other system libraries. The
   database restarts once when the new image is rolled out.
 - The daily CI run also scans the pinned PostgreSQL images and fails when a fix is available for the Kubernetes image.
+- Knowing a username is no longer enough to block the local sign-in of an account, the break-glass admin included.
+  Wrong passwords used to lock the account for everybody, for up to 64 minutes at a time. They now count per account
+  and client network (IPv6 per /64): five attempts, then one a minute. Wrong two-factor codes still lock the account,
+  because they need the right password first. Behind reverse proxies this needs the real client address: list every
+  proxy of the chain in `NV_TRUSTED_PROXIES` and let each pass on `X-Forwarded-For`. Otherwise all clients count as
+  one network. The audit log shows which address arrives.
+- A flood of client addresses can no longer fill the table of the rate limiter and make it refuse everybody new.
 
 ## [0.12.1] – 2026-12-20
 

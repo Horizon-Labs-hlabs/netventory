@@ -276,7 +276,7 @@ Security is a design goal, not an afterthought:
 
 - Hardened container: distroless, non-root (UID 65532), no shell, runs with a read-only root filesystem.
 - Server-side sessions with `__Host-` cookies, CSRF protection, a strict Content Security Policy, rate limiting and
-  account lockout; secrets are read from files (`*_FILE`, Docker/Kubernetes secrets).
+  limits for failed sign-ins; secrets are read from files (`*_FILE`, Docker/Kubernetes secrets).
 - Supply chain: few, pinned dependencies, daily `govulncheck`, `pnpm audit` and Trivy scans,
   SBOM, SLSA provenance and a keyless **cosign** signature on every release image.
 - Agents use their own hashed `nva_` tokens that only work on the agent API, see only their own data sources and

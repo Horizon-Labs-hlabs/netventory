@@ -75,7 +75,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	if !s.loginLimiter.Allow("setup:" + clientIPFrom(r)) {
+	if !s.loginLimiter.Allow("setup:" + auth.NetKey(clientIPFrom(r))) {
 		return &apiError{http.StatusTooManyRequests, "rate_limited", "too many attempts"}
 	}
 	s.setupMu.Lock()
@@ -136,9 +136,17 @@ func validUsername(u string) error {
 	return nil
 }
 
-var errLogin = &apiError{http.StatusUnauthorized, "invalid_credentials", "invalid username or password"}
+var (
+	errLogin     = &apiError{http.StatusUnauthorized, "invalid_credentials", "invalid username or password"}
+	errLoginRate = &apiError{http.StatusTooManyRequests, "rate_limited", "too many login attempts, please wait"}
+)
 
 // POST /api/auth/login
+//
+// Wrong passwords are limited per account *and* client network, never per
+// account alone: otherwise anybody who knows a username could lock its owner
+// out, the break-glass admin included. Only wrong second-factor codes lock an
+// account (see countAttempt), and those need the right password first.
 func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		Username string `json:"username"`
@@ -148,8 +156,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ip := clientIPFrom(r)
-	if !s.loginLimiter.Allow("login:"+ip) || !s.loginLimiter.Allow("user:"+strings.ToLower(in.Username)) {
-		return &apiError{http.StatusTooManyRequests, "rate_limited", "too many login attempts, please wait"}
+	network := auth.NetKey(ip)
+	if !s.loginLimiter.Allow("login:" + network) {
+		return errLoginRate
 	}
 	ctx := r.Context()
 	var (
@@ -165,6 +174,15 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
+	// The database decides which spellings of a name are the same account, so
+	// a known account counts by its ID. Unknown names answer the same way.
+	account := id
+	if account == "" {
+		account = strings.ToLower(truncate(in.Username, 64))
+	}
+	if !s.userLimiter.Allow(network + "|" + account) {
+		return errLoginRate
+	}
 	if hashPtr != nil {
 		hash = *hashPtr
 	}
@@ -177,14 +195,13 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !ok {
 		if id != "" {
-			s.loginFailed(ctx, id)
 			audit.Log(ctx, s.db, audit.Actor{UserID: id, Username: in.Username, IP: ip}, "auth.login_failed", "user", id, "", nil)
 		}
 		return errLogin
 	}
 	if totp {
-		// The failure counter is only reset once the second factor is
-		// correct too: a known password must not reset failed TOTP codes.
+		// The counter of wrong codes is only reset by a correct code: a
+		// known password must not reset it.
 		if err := s.createSession(ctx, w, r, id, true); err != nil {
 			return err
 		}
@@ -252,7 +269,7 @@ func (s *Server) loginTOTP(w http.ResponseWriter, r *http.Request) error {
 // password form, where the lock answers like a wrong password.
 var errLocked = &apiError{http.StatusUnauthorized, "login_locked", "too many failed attempts, please sign in again later"}
 
-// countAttempt raises the failure counter of an account that is not locked
+// countAttempt counts a second-factor code for an account that is not locked
 // and, from the fifth failure in a row, locks it for 1, 2, 4 … 64 minutes.
 // Counter and lock change in one statement on the database clock, so
 // parallel attempts can neither overwrite each other nor slip past a lock
@@ -270,13 +287,6 @@ func (s *Server) countAttempt(ctx context.Context, userID string) (locked, claim
 		return true, false, nil
 	}
 	return locked, err == nil, err
-}
-
-// loginFailed counts a wrong password (see countAttempt).
-func (s *Server) loginFailed(ctx context.Context, userID string) {
-	if _, _, err := s.countAttempt(ctx, userID); err != nil {
-		slog.Error("count failed login", "err", err)
-	}
 }
 
 // endPendingLogins deletes the user's sessions that still wait for the second factor.
@@ -368,7 +378,7 @@ func (s *Server) oidcStart(w http.ResponseWriter, r *http.Request) error {
 	if s.cfg.BaseURL == nil {
 		return errBad("oidc_unconfigured", "NV_BASE_URL is required for OIDC")
 	}
-	if !s.loginLimiter.Allow("oidc:" + clientIPFrom(r)) {
+	if !s.loginLimiter.Allow("oidc:" + auth.NetKey(clientIPFrom(r))) {
 		return &apiError{http.StatusTooManyRequests, "rate_limited", "too many attempts"}
 	}
 	p, err := s.loadProvider(r.Context(), r.PathValue("id"))

@@ -30,7 +30,8 @@ type Server struct {
 	engine *engine.Engine
 	static fs.FS
 
-	loginLimiter *auth.Limiter
+	loginLimiter *auth.Limiter // per client network
+	userLimiter  *auth.Limiter // passwords per account and client network
 	apiLimiter   *auth.Limiter
 
 	version string // build version, shown to signed-in users
@@ -43,7 +44,8 @@ func New(cfg *config.Config, db *pgxpool.Pool, box *secretbox.Box, eng *engine.E
 	return &Server{
 		cfg: cfg, db: db, box: box, engine: eng, static: static,
 		oidc:         auth.NewOIDCClient(),
-		loginLimiter: auth.NewLimiter(6*time.Second, 10), // 10 burst, then 10/min per IP
+		loginLimiter: auth.NewLimiter(6*time.Second, 10), // 10 burst, then 10/min
+		userLimiter:  auth.NewLimiter(time.Minute, 5),    // 5 burst, then 1/min
 		apiLimiter:   auth.NewLimiter(10*time.Millisecond, 300),
 	}
 }

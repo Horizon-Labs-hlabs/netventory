@@ -1,54 +1,84 @@
 package auth
 
 import (
+	"net/netip"
 	"sync"
 	"time"
-
-	"golang.org/x/time/rate"
 )
 
-// Limiter is a keyed token-bucket limiter (e.g. per client IP).
+// Limiter is a keyed token bucket (e.g. per client network). Memory is
+// bounded: when the table is full the stalest keys make room, so a flood of
+// addresses can never lock out everybody else.
 type Limiter struct {
 	mu      sync.Mutex
-	r       rate.Limit
-	burst   int
-	entries map[string]*limEntry
+	every   time.Duration // one token per interval
+	burst   float64
+	max     int
+	entries map[string]*bucket
+	now     func() time.Time
 }
 
-type limEntry struct {
-	l    *rate.Limiter
-	seen time.Time
+type bucket struct {
+	tokens float64
+	seen   time.Time
 }
 
 func NewLimiter(every time.Duration, burst int) *Limiter {
-	l := &Limiter{r: rate.Every(every), burst: burst, entries: map[string]*limEntry{}}
-	go l.gc()
-	return l
+	return &Limiter{every: every, burst: float64(burst), max: 50_000, entries: map[string]*bucket{}, now: time.Now}
 }
 
 func (l *Limiter) Allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	e, ok := l.entries[key]
+	now := l.now()
+	b, ok := l.entries[key]
 	if !ok {
-		if len(l.entries) > 100000 { // memory bound under attack
-			return false
+		if len(l.entries) >= l.max {
+			l.evict(now)
 		}
-		e = &limEntry{l: rate.NewLimiter(l.r, l.burst)}
-		l.entries[key] = e
+		b = &bucket{tokens: l.burst, seen: now}
+		l.entries[key] = b
 	}
-	e.seen = time.Now()
-	return e.l.Allow()
+	b.tokens = min(l.burst, b.tokens+float64(now.Sub(b.seen))/float64(l.every))
+	b.seen = now
+	if b.tokens < 1 {
+		return false
+	}
+	b.tokens--
+	return true
 }
 
-func (l *Limiter) gc() {
-	for range time.Tick(5 * time.Minute) {
-		l.mu.Lock()
-		for k, e := range l.entries {
-			if time.Since(e.seen) > 30*time.Minute {
-				delete(l.entries, k)
+// evict drops refilled buckets (they carry no information) and, if that is
+// not enough, the stalest of a random sample of ten until 10 % are free.
+func (l *Limiter) evict(now time.Time) {
+	full := time.Duration(float64(l.every) * l.burst)
+	for k, b := range l.entries {
+		if now.Sub(b.seen) >= full {
+			delete(l.entries, k)
+		}
+	}
+	for len(l.entries) > l.max*9/10 {
+		var oldest string
+		var seen time.Time
+		n := 0
+		for k, b := range l.entries {
+			if oldest == "" || b.seen.Before(seen) {
+				oldest, seen = k, b.seen
+			}
+			if n++; n == 10 {
+				break
 			}
 		}
-		l.mu.Unlock()
+		delete(l.entries, oldest)
 	}
+}
+
+// NetKey groups IPv6 clients by /64, because one host owns a whole /64.
+func NetKey(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil || a.Unmap().Is4() {
+		return ip
+	}
+	p, _ := a.WithZone("").Prefix(64)
+	return p.String()
 }

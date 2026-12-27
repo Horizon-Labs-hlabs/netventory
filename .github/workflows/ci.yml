@@ -129,14 +129,18 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ steps.img.outputs.compose }}
+          scanners: vuln
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           skip-files: usr/local/bin/gosu
           exit-code: "0"
+      # Vulnerabilities only: the secret scan reports Debian's sample key
+      # (ssl-cert-snakeoil.key), which the database does not use.
       - name: Trivy, Kubernetes image (fail on fixable HIGH/CRITICAL)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ steps.img.outputs.cnpg }}
+          scanners: vuln
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"

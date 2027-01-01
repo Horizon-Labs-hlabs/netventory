@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.14.0] – 2027-01-01
+
 ### Added
 - **Export to DFIR-IRIS 3** (*Administration → DFIR-IRIS*). Netventory keeps the asset registry of IRIS in step with the
   inventory: name, type, IP addresses, DNS names, operating system, owner, site, criticality, environment, tags, the
@@ -317,7 +319,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - First release: IPAM, asset inventory, relations and impact analysis, duplicate detection, dashboard, map, heatmap,
   local and OIDC login, connectors for Proxmox VE, VMware vCenter, Checkmk and Wazuh, Docker Compose and Helm deployment.
 
-[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/Horizon-Labs-hlabs/netventory/compare/v0.11.1...v0.12.0

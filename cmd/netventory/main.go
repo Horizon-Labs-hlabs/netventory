@@ -101,6 +101,7 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 	}
 	if !cfg.DisableSched {
 		go eng.Start(ctx)
+		go srv.IRISExport().Start(ctx)
 	}
 	go cleanup(ctx, pool)
 

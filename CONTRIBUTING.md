@@ -35,6 +35,7 @@ docker run --rm -v "$PWD":/src -w /src golangci/golangci-lint:latest \
 | `cmd/netventory` | entry point and CLI subcommands |
 | `internal/httpapi` | router, middleware, REST handlers |
 | `internal/engine` | connector runs, reconciliation, DNS checks, scheduler |
+| `internal/iris`, `internal/irisexport` | DFIR-IRIS client and export to its asset registry |
 | `internal/reconcile` | identity matching and duplicate detection (pure functions) |
 | `connector/*` | one package per data source; a separate, dependency-free Go module shared with netventory-agent (`cd connector && go test ./...`) |
 | `internal/ipam`, `internal/dnscheck` | IP and DNS logic (pure, well tested) |

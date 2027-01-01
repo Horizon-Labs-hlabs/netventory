@@ -181,4 +181,13 @@ func (s *Server) routes(mux *http.ServeMux) {
 	h("GET /api/settings", roleViewer, s.getSettings)
 	h("PUT /api/settings", roleAdmin, sessionOnly(s.putSettings))
 	h("GET /api/audit", roleAdmin, s.listAudit)
+
+	// export to DFIR-IRIS: it sends the inventory out, so only a signed-in
+	// admin may change where to.
+	h("GET /api/iris-export", roleAdmin, s.getIRISExport)
+	h("PUT /api/iris-export", roleAdmin, sessionOnly(s.saveIRISExport))
+	h("DELETE /api/iris-export", roleAdmin, sessionOnly(s.deleteIRISExport))
+	h("POST /api/iris-export/test", roleAdmin, sessionOnly(s.testIRISExport))
+	h("POST /api/iris-export/preview", roleAdmin, sessionOnly(s.previewIRISExport))
+	h("POST /api/iris-export/run", roleAdmin, s.runIRISExport)
 }

@@ -31,6 +31,7 @@ import { MergePage } from "./pages/Merge";
 import { UsersPage } from "./pages/admin/Users";
 import { OidcPage } from "./pages/admin/Oidc";
 import { SettingsPage } from "./pages/admin/Settings";
+import { IrisPage } from "./pages/admin/Iris";
 import { AuditPage } from "./pages/admin/Audit";
 import { AgentsPage } from "./pages/Agents";
 import { ProfilePage } from "./pages/Profile";
@@ -103,6 +104,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="profile" element={<ProfilePage />} />
               <Route path="admin/users" element={<AdminOnly><UsersPage /></AdminOnly>} />
               <Route path="admin/oidc" element={<AdminOnly><OidcPage /></AdminOnly>} />
+              <Route path="admin/iris" element={<AdminOnly><IrisPage /></AdminOnly>} />
               <Route path="admin/settings" element={<AdminOnly><SettingsPage /></AdminOnly>} />
               <Route path="admin/audit" element={<AdminOnly><AuditPage /></AdminOnly>} />
               <Route path="*" element={<Navigate to="/" replace />} />

@@ -106,6 +106,11 @@ surface and checks devices without a security agent for known CVEs. It ships as 
 - Every 5 minutes each name is resolved and the service behind it probed (TCP, HTTP status, TLS certificate expiry).
 - Every DNS name is linked to its **IP address, subnet, application and asset** – automatically or pinned by hand.
 
+### Export to DFIR-IRIS
+- Keeps the **asset registry of DFIR-IRIS 3** in step with the inventory: addresses, DNS names, owner, site, criticality,
+  tags and the most severe open CVEs per asset, with a link back. Only changes are sent, values analysts changed in
+  IRIS stay, nothing is deleted there. With a preview and a history – see [docs/iris.md](docs/iris.md).
+
 ### Visualisation and daily work
 - **Alerts page** instead of vanity numbers: conflicts, full subnets, expiring warranties, EOL systems, missing owners,
   stale assets, connector errors, vulnerabilities, attack surface changes, DNS and backup problems. Filter, search, work them off or ignore
@@ -307,7 +312,8 @@ DCIM depth.
 
 **Does Netventory change anything in my systems?**
 No. All connectors only read. Netventory never writes to Proxmox, vCenter, Checkmk, Wazuh, Rancher, Pi-hole or Hetzner, and SNMP is
-only used for GET/GETNEXT/GETBULK. Note that a **network scan** actively sends ICMP echo requests and TCP connection
+only used for GET/GETNEXT/GETBULK. The one exception is the optional [export to DFIR-IRIS](docs/iris.md), which an admin
+has to set up. Note that a **network scan** actively sends ICMP echo requests and TCP connection
 attempts to the configured ranges, and the **vulnerability scanner** sends real requests that probe for known CVEs –
 tell your security team before the first scan, as an IDS will likely flag it.
 
@@ -318,7 +324,7 @@ For vulnerabilities, [netventory-vulnscan](docs/agents.md#vulnerability-scanner)
 choose – and never leaves the networks its operator allows locally in `NV_SCAN_ALLOW`.
 
 **Does it need internet access or send telemetry?**
-No telemetry. It only connects to the data sources and identity provider you configure.
+No telemetry. It only connects to the data sources, the identity provider and the DFIR-IRIS server you configure.
 
 **Which database is required?**
 PostgreSQL 18 – Netventory uses native `uuidv7()`, the `inet`/`cidr` types and GiST indexes.

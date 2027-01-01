@@ -31,6 +31,11 @@
 - TLS verification on by default, custom CA per connector, no redirects followed, response bodies capped at 64 MiB, timeouts per call.
 - The browser never talks to the source systems; the UI only shows cached data.
 
+## Export to DFIR-IRIS
+- The only part of Netventory that writes to another system, off until an admin sets it up. Setting it up needs a signed-in admin, not an API token, and is in the audit log.
+- The API key is stored encrypted and never returned. A new address, TLS verification off or another CA requires entering it again; redirects are not followed.
+- Texts from data sources are made inert before they are sent (control and invisible characters, HTML, Markdown links, foreign addresses). See [iris.md](iris.md).
+
 ## Agents
 - Separate credentials: agent tokens `nva_…` (256 bit, only the SHA-256 hash is stored, shown once, rotatable) only work on `/api/agent/v1`; user sessions and `nv_` API tokens never work there, and agent tokens never work on the rest of the API.
 - An agent only reads its own configuration and only writes results for its own sources; requests for other sources answer 404 (no oracle). Disabling an agent or rotating its token takes effect on the next request.

@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
   AppWindow, AtSign, Bell, Boxes, RadioTower, Cable, Combine, Crosshair, Globe, Grid3x3, Languages, LayoutDashboard, LogOut, MapPin, Menu, Moon, Network, PlugZap, ScrollText,
-  Search, ShieldAlert, Settings, Share2, Sun, SunMoon, UserCog, UserRound, Users, Wallet, Waypoints, X,
+  Search, ShieldAlert, Settings, Siren, Share2, Sun, SunMoon, UserCog, UserRound, Users, Wallet, Waypoints, X,
 } from "lucide-react";
 import { get, post, type Settings as AppSettings } from "../lib/api";
 import { openAlerts, type AlertGroup } from "../lib/alerts";
@@ -120,6 +120,7 @@ export function Layout() {
           <Group label={t("nav.admin")}>
             <Item to="/admin/users" icon={<Users size={17} />}>{t("nav.users")}</Item>
             <Item to="/admin/oidc" icon={<UserCog size={17} />}>{t("nav.oidc")}</Item>
+            <Item to="/admin/iris" icon={<Siren size={17} />}>{t("nav.iris")}</Item>
             <Item to="/admin/settings" icon={<Settings size={17} />}>{t("nav.settings")}</Item>
             <Item to="/admin/audit" icon={<ScrollText size={17} />}>{t("nav.audit")}</Item>
           </Group>

@@ -19,6 +19,7 @@ import (
 	"netventory/internal/auth"
 	"netventory/internal/config"
 	"netventory/internal/engine"
+	"netventory/internal/irisexport"
 	"netventory/internal/secretbox"
 )
 
@@ -28,6 +29,7 @@ type Server struct {
 	box    *secretbox.Box
 	oidc   *auth.OIDCClient
 	engine *engine.Engine
+	iris   *irisexport.Exporter
 	static fs.FS
 
 	loginLimiter *auth.Limiter // per client network
@@ -41,14 +43,22 @@ type Server struct {
 }
 
 func New(cfg *config.Config, db *pgxpool.Pool, box *secretbox.Box, eng *engine.Engine, static fs.FS) *Server {
+	public := ""
+	if cfg.BaseURL != nil {
+		public = cfg.BaseURL.String()
+	}
 	return &Server{
 		cfg: cfg, db: db, box: box, engine: eng, static: static,
 		oidc:         auth.NewOIDCClient(),
+		iris:         irisexport.New(db, box, public),
 		loginLimiter: auth.NewLimiter(6*time.Second, 10), // 10 burst, then 10/min
 		userLimiter:  auth.NewLimiter(time.Minute, 5),    // 5 burst, then 1/min
 		apiLimiter:   auth.NewLimiter(10*time.Millisecond, 300),
 	}
 }
+
+// IRISExport is the export to DFIR-IRIS, for the scheduler.
+func (s *Server) IRISExport() *irisexport.Exporter { return s.iris }
 
 // SetVersion sets the build version that signed-in users see in the UI.
 func (s *Server) SetVersion(v string) { s.version = v }

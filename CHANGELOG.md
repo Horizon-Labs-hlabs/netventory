@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- **Export to DFIR-IRIS 3** (*Administration → DFIR-IRIS*). Netventory keeps the asset registry of IRIS in step with the
+  inventory: name, type, IP addresses, DNS names, operating system, owner, site, criticality, environment, tags, the
+  number of open vulnerabilities and the most severe CVEs as findings, with a link back to the asset. Only changes are
+  sent. Values analysts changed in IRIS stay, and nothing is deleted there: retired and deleted assets become inactive.
+  Filters, type mapping, schedule, preview and a history of runs are included. It is off until an admin sets it up. See
+  `docs/iris.md`. The API is `/api/iris-export`.
+
 ## [0.13.0] – 2026-12-29
 
 ### Changed

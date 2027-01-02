@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+- The form for Rancher sources recommended built-in roles that are not sufficient. It now asks for a custom cluster role
+  that may read nodes, workloads and ingresses. The README lists the exact permissions, including Trivy and Velero.
+
 ## [0.14.0] – 2027-01-01
 
 ### Added

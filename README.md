@@ -228,7 +228,7 @@ are never returned by the API. The UI never queries the source systems live – 
 | VMware vCenter 7.0U2+ | user with read-only role (REST API) | clusters, ESXi hosts, VMs, BIOS UUID, guest IPs | power / connection state |
 | Checkmk 2.4+ | automation user, read-only role | hosts, addresses, labels | host state, service counts, open problems, ack/downtime |
 | Wazuh 4.x | API user with read-only policy (+ optional indexer user) | agents, hardware serial, OS, interfaces/IPs, CVE findings (indexer) | agent state, keepalive, SCA score, vulnerabilities |
-| Rancher 2.7+ / Kubernetes | API token of a user with read-only access to the clusters | clusters, nodes (system UUID, IPs), applications, Trivy `VulnerabilityReports` | cluster state, node readiness, workload readiness, Velero backups |
+| Rancher 2.7+ / Kubernetes | API token of a user with a custom cluster role (`get`, `list`, see below) | clusters, nodes (system UUID, IPs), applications, Trivy `VulnerabilityReports` | cluster state, node readiness, workload readiness, Velero backups |
 | Hetzner Cloud | API token with *Read* permission (+ optional S3 keys for buckets) | servers (IPv4/IPv6, primary and floating IPs, private networks, firewalls), volumes, load balancers, networks, firewalls, certificates, snapshots, Storage Boxes, DNS zones → DNS inventory, Object Storage buckets with usage; list prices per resource | power state, rescue mode, firewall rules, backups, traffic, certificate expiry, load-balancer health, public buckets |
 | Pi-hole v6 (v5 legacy) | web or app password (v5: API token) | local DNS records → DNS inventory | name resolution, service probe |
 | Network scan (via agent) | none – a [netventory-agent](https://github.com/Horizon-Labs-hlabs/netventory-agent) inside the network | live hosts, MAC + vendor, reverse DNS, open TCP ports | host up/down |
@@ -236,12 +236,25 @@ are never returned by the API. The UI never queries the source systems live – 
 | Vulnerability scan (via agent) | none – a [netventory-vulnscan](https://github.com/Horizon-Labs-hlabs/netventory-vulnscan) inside the network, limited by its local `NV_SCAN_ALLOW` | findings (CVE or template ID, host:port) of known assets in scope; never creates assets | – |
 | Attack surface (via agent) | none – the same scanner (0.2.0 or later), inside or outside the network | open ports, services, software, headers, certificates and findings of the targets marked as attack surface; never creates assets | – |
 
-**Rancher:** platform namespaces (`kube-*`, `cattle-*`, `fleet-*`, `cert-manager`, `ingress-nginx`, …) are skipped by
+**Rancher:** create a cluster role (*Users & Authentication → Role Templates → Cluster*) and add the user with it as a
+member of every cluster Netventory should read. The role needs `get` and `list` on:
+
+| API group | Resources | Needed for |
+|---|---|---|
+| core (empty) | `nodes` | nodes |
+| `apps` | `deployments`, `statefulsets`, `daemonsets` | applications |
+| `networking.k8s.io` | `ingresses` | URLs of applications |
+| `aquasecurity.github.io` | `vulnerabilityreports` | container vulnerabilities, only with the Trivy Operator |
+| `velero.io` | `backups`, `schedules` | backup check, only with Velero |
+
+The built-in roles *Read-only* (applies to single projects) and *View Cluster Members* (shows only who is a member) are
+not sufficient.
+
+Platform namespaces (`kube-*`, `cattle-*`, `fleet-*`, `cert-manager`, `ingress-nginx`, …) are skipped by
 default – override with the *exclude namespaces* option. Findings of skipped workloads are attached to the cluster asset.
 If Velero runs in a cluster, every application is checked against the Velero `Backup` objects that cover its namespace
 (and label selector): a failed newest backup turns the app critical, a partial or older-than-26 h backup a warning.
 By default a backup is only *required* for apps with a StatefulSet (`backup_check`: `stateful` | `all` | `off`).
-The read-only role needs `get`/`list` on `velero.io` `backups` and `schedules`.
 
 **Hetzner Cloud:** create one API token per project with the **Read** permission only (Cloud Console → project →
 Security → API tokens); Netventory never needs *Read & Write*. The same token also reads Storage Boxes from

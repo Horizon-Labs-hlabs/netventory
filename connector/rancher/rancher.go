@@ -427,7 +427,7 @@ func (c *Client) Test(ctx context.Context) (*connector.TestResult, error) {
 		}
 	}
 	if len(cls) == 0 {
-		warnings = append(warnings, "the token sees no cluster – grant it at least read-only access to the clusters")
+		warnings = append(warnings, "the token sees no cluster – make its user a member of the clusters, with a cluster role that may read nodes, workloads and ingresses")
 	}
 	return &connector.TestResult{Version: "Rancher " + v.Value, Message: fmt.Sprintf("%d cluster(s): %s", len(cls), strings.Join(names, ", ")), Warnings: warnings}, nil
 }

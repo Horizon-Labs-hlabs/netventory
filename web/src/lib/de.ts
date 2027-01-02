@@ -238,7 +238,7 @@ const de = {
       checkmk: "Automation-User mit Nur-Lese-Rolle. URL inkl. Site, z. B. https://monitoring.example.com/mysite",
       wazuh: "API-User mit Read-only-Policy. URL z. B. https://wazuh:55000. Optional: Indexer für Schwachstellen.",
       pihole: "Pi-hole v6: Web- oder App-Passwort (Einstellungen → Web-Interface/API). Pi-hole v5: API-Token. Liest die lokalen DNS-Einträge (A/AAAA und CNAME) ins DNS-Inventar.",
-      rancher: "API-Token eines Benutzers mit Read-only-Zugriff auf die Cluster (z. B. Rolle „Read-only“ bzw. „View Cluster Members“). Liest Cluster, Nodes und Applikationen (Label app.kubernetes.io/part-of bzw. /name, sonst Namespace) und – falls der Trivy Operator läuft – Container-Schwachstellen.",
+      rancher: "API-Token eines Benutzers mit einer eigenen Cluster-Rolle, die Nodes, Workloads und Ingresses lesen darf (get, list; genaue Liste in der README). Liest Cluster, Nodes und Applikationen (Label app.kubernetes.io/part-of bzw. /name, sonst Namespace) und – falls der Trivy Operator läuft – Container-Schwachstellen.",
     },
     secret: { community: "Community (v2c)", v3_user: "SNMPv3-Benutzer", v3_auth_proto: "Auth-Protokoll", v3_auth_pass: "Auth-Passwort", v3_priv_proto: "Privacy-Protokoll", v3_priv_pass: "Privacy-Passwort", token_id: "Token-ID (user@realm!token)", token_secret: "Token-Secret", username: "Benutzername", password: "Passwort", secret: "Automation-Secret", indexer_username: "Indexer-Benutzer", indexer_password: "Indexer-Passwort", token: "API-Token (token-xxxxx:…)" },
     option: { view: "Standort des Scanners", vuln_days: "Schwachstellen prüfen alle (Tage, Standard 7)",

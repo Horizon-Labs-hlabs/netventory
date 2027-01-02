@@ -238,7 +238,7 @@ const en: Dict = {
       checkmk: "Automation user with read-only role. URL incl. site, e.g. https://monitoring.example.com/mysite",
       wazuh: "API user with read-only policy. URL e.g. https://wazuh:55000. Optional: indexer for vulnerabilities.",
       pihole: "Pi-hole v6: web or app password (Settings → Web interface/API). Pi-hole v5: API token. Reads local DNS records (A/AAAA and CNAME) into the DNS inventory.",
-      rancher: "API token of a user with read-only access to the clusters (e.g. role “Read-only” / “View Cluster Members”). Reads clusters, nodes and applications (label app.kubernetes.io/part-of or /name, otherwise namespace) and – where the Trivy Operator runs – container vulnerabilities.",
+      rancher: "API token of a user with a custom cluster role that may read nodes, workloads and ingresses (get, list; full list in the README). Reads clusters, nodes and applications (label app.kubernetes.io/part-of or /name, otherwise namespace) and – where the Trivy Operator runs – container vulnerabilities.",
     },
     secret: { community: "Community (v2c)", v3_user: "SNMPv3 user", v3_auth_proto: "Auth protocol", v3_auth_pass: "Auth password", v3_priv_proto: "Privacy protocol", v3_priv_pass: "Privacy password", token_id: "Token ID (user@realm!token)", token_secret: "Token secret", username: "Username", password: "Password", secret: "Automation secret", indexer_username: "Indexer user", token: "API token (token-xxxxx:…)", indexer_password: "Indexer password" },
     option: { view: "Location of the scanner", vuln_days: "Check for vulnerabilities every (days, default 7)",
